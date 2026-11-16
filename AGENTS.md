@@ -11,3 +11,7 @@
 Rules 4-7 shrink the context that every later call re-reads from cache.
 
 For trivial one-liners, use judgment — brevity shouldn't cost correctness.
+
+# Tests
+
+- GPU in every test (owner, 2026-11-16): every test, spec and script that renders or boots a device, today's and every future one (Playwright Chromium and Electron, Android emulators, iOS simulators, any new runner), runs on the host GPU, never on a CPU renderer. On macOS Chromium and Electron get `--use-angle=metal`, emulators `-gpu host`; a new config, spec, script or runner wires it from its first line. A CPU fallback (SwiftShader, `--disable-gpu`, `-gpu swiftshader_indirect` or `guest`) is only an env opt-out for one run, never a default.
