@@ -3,14 +3,16 @@
 #
 # In a long session every call re-reads the whole context from cache, so what an agent pulls in early
 # (whole files, repeated reads, screenshots, verbose answers) is paid again on every later call. This is
-# where the cache rules (4-7) can act; analyze_heavy.py sums price-weighted cost over all turns.
+# where the cache rules (4-7) can act; analyze_cost.py totals price-weighted cost per session.
 #
 # Arms: without (no policy), min (the 3 output rules, policy_min/), shipped (repo-root rules);
 #       full (old 12-rule policy_full/) is available but off by default.
 # Isolation as in run_min.sh: claude --setting-sources project,local; Codex in a temporary CODEX_HOME.
 #
-# Usage: bash run_heavy.sh
-#        REPS=1 AGENTS=sonnet TURNS=2 bash run_heavy.sh   # smoke test
+# Usage: REPS=2 bash run_heavy.sh                         # step 1; sessions already in the manifest are skipped
+#        REPS=3 AGENTS="sol" bash run_heavy.sh              # step 2: third rep only where still unclear
+#        AGENTS="terra sol" bash run_heavy.sh & AGENTS="composer grok" bash run_heavy.sh & ...  # one process per provider
+#        REPS=1 AGENTS=sonnet TURNS=2 TAG=smoke-heavy bash run_heavy.sh   # smoke test
 #        TAG=heavy POLICY=... CONDITIONS="without with"   # the June 2026 layout is in git history
 set -u
 
@@ -88,6 +90,7 @@ EOF
 run_session() {
   local agent="$1" cond="$2" rep="$3"
   local id="heavy__${agent}__${cond}__r${rep}"
+  if [ -f "$MANIFEST" ] && grep -q "\"id\":\"$id\".*\"failed_turns\":0" "$MANIFEST"; then return 0; fi  # done before
   local wd; wd="$(mktemp -d)"
   cp -R "$FIX/." "$wd/"
   inject "$cond" "$wd"
@@ -121,7 +124,7 @@ run_session() {
              --permission-mode dontAsk --allowedTools "Read,Grep,Glob,Bash")
         [ "$k" -gt 1 ] && cmd+=(--resume "$sid") ;;
     esac
-    ( cd "$wd" && "${cmd[@]}" ) >"$raw" 2>/dev/null || fails=$((fails+1))
+    ( cd "$wd" && "${cmd[@]}" ) </dev/null >"$raw" 2>/dev/null || fails=$((fails+1))
     [ "$k" -eq 1 ] && sid="$(sid_of "$family" "$raw")"
     [ -z "$sid" ] && { echo "  no session id after turn 1; stopping this session" >&2; fails=$((fails+1)); break; }
   done
@@ -139,4 +142,4 @@ echo "$TAG: agents=[$AGENTS] conditions=[$CONDITIONS] reps=$REPS turns=$NTURNS"
 for rep in $(seq 1 "$REPS"); do        # reps outermost: a stopped run still covers every cell
   for agent in $AGENTS; do for cond in $CONDITIONS; do run_session "$agent" "$cond" "$rep"; done; done
 done
-echo "done -> $MANIFEST ; next: TAG=$TAG python3 analyze_heavy.py"
+echo "done -> $MANIFEST ; next: TAG=$TAG python3 -I analyze_cost.py"

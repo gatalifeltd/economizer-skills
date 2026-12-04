@@ -10,7 +10,9 @@
 #   Codex:  a temporary CODEX_HOME holding only auth (skips ~/.codex/AGENTS.md, memories, hooks).
 #   Cursor: reads project rules only (checked with a probe on 2026-12-04).
 #
-# Usage: bash run_min.sh
+# Usage: REPS=2 bash run_min.sh                                   # step 1
+#        REPS=3 AGENTS="sol grok" bash run_min.sh                    # step 2: third rep where still unclear
+#        AGENTS="terra sol" bash run_min.sh & AGENTS="composer grok" bash run_min.sh & ...   # one process per provider
 #        REPS=1 AGENTS=sonnet TASKS=explain-ledger bash run_min.sh   # smoke test
 #        TAG=min bash run_min.sh                                      # the June 2026 layout
 set -u
@@ -89,10 +91,11 @@ run_one() {
     *) echo "unknown agent $agent" >&2; rm -rf "$wd"; return 1 ;;
   esac
 
+  if [ -f "$MANIFEST" ] && grep -q "\"id\":\"$id\".*\"exit_code\":0" "$MANIFEST"; then rm -rf "$wd"; return 0; fi  # done before
   if [ "$DRY_RUN" = "1" ]; then echo "[dry] $id"; rm -rf "$wd"; return 0; fi
   echo ">> $id"
   local t0 t1 ec; t0="$(now_ms)"
-  ( cd "$wd" && "${cmd[@]}" ) >"$raw" 2>/dev/null; ec=$?
+  ( cd "$wd" && "${cmd[@]}" ) </dev/null >"$raw" 2>/dev/null; ec=$?
   t1="$(now_ms)"
   printf '{"id":%s,"task":%s,"agent":%s,"family":%s,"condition":%s,"rep":%d,"model":%s,"exit_code":%d,"wall_ms":%d,"raw":%s}\n' \
     "$(jstr "$id")" "$(jstr "$task")" "$(jstr "$agent")" "$(jstr "$family")" "$(jstr "$cond")" "$rep" "$(jstr "$model")" \
@@ -101,7 +104,9 @@ run_one() {
 }
 
 echo "$TAG: agents=[$AGENTS] tasks=[$TASKS] conditions=[$CONDITIONS] reps=$REPS"
-for agent in $AGENTS; do for task in $TASKS; do for cond in $CONDITIONS; do
-  for rep in $(seq 1 "$REPS"); do run_one "$agent" "$task" "$cond" "$rep"; done
-done; done; done
+# Reps outermost, so a stopped run still covers every cell. Runs already in the manifest are skipped:
+# REPS=2 first, then REPS=3 AGENTS=... adds a third rep only where the interval is still unclear.
+for rep in $(seq 1 "$REPS"); do for agent in $AGENTS; do for task in $TASKS; do for cond in $CONDITIONS; do
+  run_one "$agent" "$task" "$cond" "$rep"
+done; done; done; done
 echo "done -> $MANIFEST ; next: TAG=$TAG python3 analyze_min.py"

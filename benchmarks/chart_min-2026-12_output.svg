@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 712 370" font-family="sans-serif">
+<text x="356.0" y="24" text-anchor="middle" font-size="14" font-weight="700">Output tokens by policy arm — lower is cheaper</text>
+<line x1="56" y1="314" x2="656" y2="314" stroke="#999"/>
+<rect x="86" y="238.2448308270677" width="20" height="75.75516917293233" fill="#bbb"/>
+<text x="96.0" y="234.2448308270677" text-anchor="middle" font-size="7">625</text>
+<rect x="109" y="257.8959116541353" width="20" height="56.10408834586466" fill="#16a34a"/>
+<text x="119.0" y="253.89591165413532" text-anchor="middle" font-size="7">463</text>
+<text x="119.0" y="243.89591165413532" text-anchor="middle" font-size="8" font-weight="700" fill="#16a34a">-26%</text>
+<rect x="132" y="243.24600563909775" width="20" height="70.75399436090227" fill="#2563eb"/>
+<text x="142.0" y="239.24600563909775" text-anchor="middle" font-size="7">584</text>
+<text x="142.0" y="229.24600563909775" text-anchor="middle" font-size="8" font-weight="700" fill="#2563eb">-7%</text>
+<text x="120.5" y="330" text-anchor="middle" font-size="11" font-weight="600">terra</text>
+<rect x="181" y="214.9969454887218" width="20" height="99.00305451127821" fill="#bbb"/>
+<text x="191.0" y="210.9969454887218" text-anchor="middle" font-size="7">817</text>
+<rect x="204" y="236.406015037594" width="20" height="77.59398496240601" fill="#16a34a"/>
+<text x="214.0" y="232.406015037594" text-anchor="middle" font-size="7">640</text>
+<text x="214.0" y="222.406015037594" text-anchor="middle" font-size="8" font-weight="700" fill="#16a34a">-22%</text>
+<rect x="227" y="219.86677631578948" width="20" height="94.13322368421052" fill="#2563eb"/>
+<text x="237.0" y="215.86677631578948" text-anchor="middle" font-size="7">776</text>
+<text x="237.0" y="205.86677631578948" text-anchor="middle" font-size="8" font-weight="700" fill="#2563eb">-5%</text>
+<text x="215.5" y="330" text-anchor="middle" font-size="11" font-weight="600">sol</text>
+<rect x="276" y="143.37406015037595" width="20" height="170.62593984962405" fill="#bbb"/>
+<text x="286.0" y="139.37406015037595" text-anchor="middle" font-size="7">1,407</text>
+<rect x="299" y="149.14309210526318" width="20" height="164.85690789473682" fill="#16a34a"/>
+<text x="309.0" y="145.14309210526318" text-anchor="middle" font-size="7">1,360</text>
+<text x="309.0" y="135.14309210526318" text-anchor="middle" font-size="8" font-weight="700" fill="#16a34a">-3%</text>
+<rect x="322" y="125.08693609022555" width="20" height="188.91306390977445" fill="#2563eb"/>
+<text x="332.0" y="121.08693609022555" text-anchor="middle" font-size="7">1,558</text>
+<text x="332.0" y="111.08693609022555" text-anchor="middle" font-size="8" font-weight="700" fill="#2563eb">+11%</text>
+<text x="310.5" y="330" text-anchor="middle" font-size="11" font-weight="600">composer</text>
+<rect x="371" y="56.0" width="20" height="258.0" fill="#bbb"/>
+<text x="381.0" y="52.0" text-anchor="middle" font-size="7">2,128</text>
+<rect x="394" y="106.44956140350877" width="20" height="207.55043859649123" fill="#16a34a"/>
+<text x="404.0" y="102.44956140350877" text-anchor="middle" font-size="7">1,712</text>
+<text x="404.0" y="92.44956140350877" text-anchor="middle" font-size="8" font-weight="700" fill="#16a34a">-20%</text>
+<rect x="417" y="70.92606516290726" width="20" height="243.07393483709274" fill="#2563eb"/>
+<text x="427.0" y="66.92606516290726" text-anchor="middle" font-size="7">2,005</text>
+<text x="427.0" y="56.926065162907264" text-anchor="middle" font-size="8" font-weight="700" fill="#2563eb">-6%</text>
+<text x="405.5" y="330" text-anchor="middle" font-size="11" font-weight="600">grok</text>
+<rect x="466" y="168.04147086466168" width="20" height="145.95852913533832" fill="#bbb"/>
+<text x="476.0" y="164.04147086466168" text-anchor="middle" font-size="7">1,204</text>
+<rect x="489" y="184.57565789473682" width="20" height="129.42434210526318" fill="#16a34a"/>
+<text x="499.0" y="180.57565789473682" text-anchor="middle" font-size="7">1,068</text>
+<text x="499.0" y="170.57565789473682" text-anchor="middle" font-size="8" font-weight="700" fill="#16a34a">-11%</text>
+<rect x="512" y="166.5108082706767" width="20" height="147.4891917293233" fill="#2563eb"/>
+<text x="522.0" y="162.5108082706767" text-anchor="middle" font-size="7">1,216</text>
+<text x="522.0" y="152.5108082706767" text-anchor="middle" font-size="8" font-weight="700" fill="#2563eb">+1%</text>
+<text x="500.5" y="330" text-anchor="middle" font-size="11" font-weight="600">sonnet</text>
+<rect x="561" y="101.6470864661654" width="20" height="212.3529135338346" fill="#bbb"/>
+<text x="571.0" y="97.6470864661654" text-anchor="middle" font-size="7">1,752</text>
+<rect x="584" y="179.52901785714286" width="20" height="134.47098214285714" fill="#16a34a"/>
+<text x="594.0" y="175.52901785714286" text-anchor="middle" font-size="7">1,109</text>
+<text x="594.0" y="165.52901785714286" text-anchor="middle" font-size="8" font-weight="700" fill="#16a34a">-37%</text>
+<rect x="607" y="149.6280545112782" width="20" height="164.3719454887218" fill="#2563eb"/>
+<text x="617.0" y="145.6280545112782" text-anchor="middle" font-size="7">1,356</text>
+<text x="617.0" y="135.6280545112782" text-anchor="middle" font-size="8" font-weight="700" fill="#2563eb">-23%</text>
+<text x="595.5" y="330" text-anchor="middle" font-size="11" font-weight="600">opus</text>
+<rect x="576" y="38" width="10" height="10" fill="#bbb"/>
+<text x="590" y="47" font-size="10">without</text>
+<rect x="576" y="52" width="10" height="10" fill="#16a34a"/>
+<text x="590" y="61" font-size="10">min</text>
+<rect x="576" y="66" width="10" height="10" fill="#2563eb"/>
+<text x="590" y="75" font-size="10">shipped</text>
+<text x="356.0" y="362" text-anchor="middle" font-size="9">% = output change vs no policy</text>
+</svg>
