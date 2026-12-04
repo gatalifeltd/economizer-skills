@@ -7,9 +7,11 @@
     {
       "name": "token-economy",
       "source": "./",
-      "description": "7 rules: trim tool outputs, answer terse, don't reproduce blocks (cuts output 10-25% on Claude/Cursor), plus 4 cache rules for long sessions. See FINDINGS.md.",
-      "version": "1.1.0",
-      "author": { "name": "gatalife" }
+      "description": "7 token-economy rules loaded into every session by hook, nudges on whole-file and repeated reads, and a token-audit skill that measures your own Claude Code usage. See FINDINGS.md and PLAYBOOK.md.",
+      "version": "1.2.0",
+      "author": {
+        "name": "gatalife"
+      }
     }
   ]
 }
