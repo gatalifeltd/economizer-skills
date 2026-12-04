@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 3-arm single-turn benchmark on output-heavy tasks:
 #   without  — no policy file
-#   full     — the full 12-rule policy (repo root CLAUDE.md/AGENTS.md/.cursor)
+#   full     — the full 12-rule policy (benchmarks/policy_full/)
 #   min      — the 3-rule minimal policy (benchmarks/policy_min/)
 #
 # Output-heavy tasks isolate the only channel the model controls: output length.

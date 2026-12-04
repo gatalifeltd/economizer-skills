@@ -26,6 +26,7 @@ DRY_RUN="${DRY_RUN:-0}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+POLICY="${POLICY:-$HERE/policy_full}"   # policy under test; the published results used the 12-rule file. POLICY=$ROOT tests the shipped rules
 FIX="$HERE/tasks_heavy/codebase"
 SESSION="$HERE/tasks_heavy/session.txt"
 RUNS="$HERE/runs/heavy"
@@ -48,8 +49,8 @@ run_session() {
   local wd; wd="$(mktemp -d)"
   cp -R "$FIX/." "$wd/"
   if [ "$cond" = "with" ]; then
-    cp "$ROOT/CLAUDE.md" "$ROOT/AGENTS.md" "$wd/" 2>/dev/null
-    mkdir -p "$wd/.cursor/rules"; cp "$ROOT/.cursor/rules/token-economy.mdc" "$wd/.cursor/rules/" 2>/dev/null
+    cp "$POLICY/CLAUDE.md" "$POLICY/AGENTS.md" "$wd/" 2>/dev/null
+    mkdir -p "$wd/.cursor/rules"; cp "$POLICY/.cursor/rules/token-economy.mdc" "$wd/.cursor/rules/" 2>/dev/null
   fi
 
   local model raws=() sid="" t0 t1

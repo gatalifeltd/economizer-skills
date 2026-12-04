@@ -2,58 +2,70 @@
 
 **Make your coding agent cheaper — without making it dumber.**
 
-Three drop-in rules for Claude, Cursor, and Codex that cut the *expensive* part of the
-bill: model output. Not vibes — [we measured it](FINDINGS.md): ~190 headless A/B runs
-across **Claude Opus 4.8, Sonnet 4.6, Cursor/Composer 2.5, and Codex (gpt-5.5)**.
+Seven drop-in rules for Claude, Cursor, and Codex, a playbook of settings, and a script that shows
+where your tokens actually go. Not vibes — [we measured it](FINDINGS.md): ~190 headless A/B runs
+across **Claude Opus 4.8, Sonnet 4.6, Cursor/Composer 2.5, and Codex (gpt-5.5)**, plus two months
+of our own daily Claude Code usage.
 
-> **Why output?** Output tokens cost ~5× input, and input is mostly cache reads (~0.1×).
-> So output is a wildly disproportionate share of the bill — **~40–45% of cost on Claude**
-> despite being ~1.5% of the token count. Optimize the bill, not the token total.
+> **Where the bill goes depends on the session.** In short tasks output is ~40–45% of Claude's cost
+> (output tokens cost ~5× input; input is mostly cheap cache reads). In long interactive sessions every
+> call re-reads the whole context, and cache becomes the bill: **cache read ~52%, cache write ~32%,
+> output ~16%** in our usage. So the rules attack both: 1-3 cut output, 4-7 cut what goes into context.
 
-Result: a tight 3-rule file **cuts model output 10–25% on Claude and Cursor** — and beats a
-longer 12-rule version on *every* agent. Less really is more.
+![output tokens saved by the output rules](benchmarks/chart_min_output.svg)
 
-![output tokens saved by the 3-rule set](benchmarks/chart_min_output.svg)
-
-_Output tokens by policy arm — green % is what the 3-rule "min" set saves vs no policy.
-(Total token count is dominated by cheap cached input and barely moves — see
-[FINDINGS.md](FINDINGS.md) for why output, not the total, is the number that matters.)_
+_Output tokens by policy arm — green % is what the 3 output rules save vs no policy (series 3).
+Total token count is dominated by cheap cached input and barely moves — see
+[FINDINGS.md](FINDINGS.md) for why output, not the total, is the number that matters there._
 
 ## The rules
 
-Rules 1-3 are the benchmarked output rules. Rules 4-7 are cache rules.
+| # | Rule | Evidence |
+|---|---|---|
+| 1 | **Trim tool outputs to the few fields that matter** — never echo full logs or files back. | output −9% to −25% (rules 1-3 together, series 3) |
+| 2 | **Answer terse and structured, with hard caps** — ≤ N items, one sentence each, diff-only. | (same) |
+| 3 | **Don't restate context or quote large blocks back** — reference by path/line, don't reproduce. | (same) |
+| 4 | **Batch independent calls into one message** — before each tool call, add every other read, search or check you already know you need and that does not depend on its result; send a call alone only when the next one needs its result. | old wording: no change (10.3% → 11.0% multi-call messages); rewritten 2026-12-04, re-measuring |
+| 5 | **Read by range, not whole files** — `grep -n` first, then only the needed lines; don't re-read an unchanged file. | ranged reads ×2.6 (11.6% → 30.2%) |
+| 6 | **One small screenshot per check** — scaled or zoomed for your own checks. | screenshots −90%; images 3.0% → 0.7% of cache read |
+| 7 | **Send exploration to a subagent** — when you don't know where the code is, or the answer means opening 5+ files, launch a search subagent and keep only its conclusion. | old wording: no change; rewritten 2026-12-04, re-measuring |
 
-1. **Trim tool outputs to the few fields that matter** — never echo full logs or files back.
-2. **Answer terse and structured, with hard caps** — ≤ N items, one sentence each, diff-only.
-3. **Don't restate context or quote large blocks back** — reference by path/line, don't reproduce.
-4. **Batch independent calls into one message** — reads, searches and checks that don't depend on each other go out together; one call per turn only when the next step needs the result.
-5. **Read by range, not whole files** — `grep -n` first, then only the needed lines; a whole file only when the task needs all of it; don't re-read an unchanged file.
-6. **One small screenshot per check** — scaled or zoomed for your own checks; full size only for QA evidence a human reviews.
-7. **Send wide exploration to a subagent** — when finding the answer means reading more than ~50k tokens, let a subagent read and return only the conclusion; open the cited lines before acting on it.
+Full text: [`CLAUDE.md`](CLAUDE.md). Rules 4-7 come from series 4 in [FINDINGS.md](FINDINGS.md):
+rules that name a concrete action changed behavior, abstract ones did not.
 
-> Best on output-heavy work: drafting, summaries, reviews, code generation, chat.
 > For trivial one-liners, use judgment — brevity shouldn't cost correctness.
->
-> Rules 4-7 target the cache, not output. In long agent sessions every call re-reads the whole
-> context from cache, and cache reads and writes were ~85% of spend in our own Claude Code
-> usage (output ~10-16%). They are not part of the benchmarks below.
+
+## Beyond the rules: settings move more
+
+The largest saving we measured was not a rule: an auto-compact window cut cost per call by 16%.
+[PLAYBOOK.md](PLAYBOOK.md) ranks the levers by measured effect — compaction window, large tools a
+project never calls, unused plugins, MCP servers, cache TTL, session hygiene — each with how to check it.
+
+Measure your own usage first (read-only, local, prints aggregates only):
+
+```bash
+python3 -I tools/measure.py audit  --since 2026-11-10 --until 2026-11-24
+python3 -I tools/measure.py replay --since 2026-11-10 --until 2026-11-24   # compaction window model
+python3 -I tools/measure.py rework --since 2026-11-10 --until 2026-11-24   # does compaction cost quality?
+```
 
 ## Install
 
 > Install **only the file for your tool** — you don't need several formats in one project.
-> (This repo ships all three because it's the source; tools like Cursor auto-detect
-> `CLAUDE.md`/`AGENTS.md` *and* `.cursor/rules`, so keeping them together just duplicates
-> the same rules. One file per project is enough.)
+> (This repo ships them all because it's the source; tools like Cursor auto-detect
+> `CLAUDE.md`/`AGENTS.md` *and* `.cursor/rules`, so keeping them together duplicates the rules.)
 
 ### Claude Code (plugin)
 ```
 /plugin marketplace add gatalifeltd/economizer-skills
 /plugin install token-economy@economizer-skills
 ```
-Or drop [`CLAUDE.md`](CLAUDE.md) into your repo root:
+The plugin ships the rules as a skill, which loads when the model decides it is relevant. For rules
+that apply in every session, drop [`CLAUDE.md`](CLAUDE.md) into your repo root or `~/.claude/CLAUDE.md`:
 ```bash
 curl -O https://raw.githubusercontent.com/gatalifeltd/economizer-skills/main/CLAUDE.md
 ```
+CLAUDE.md is read when a session starts: sessions resumed from before an edit keep the old text.
 
 ### Cursor (rule)
 Copy [`.cursor/rules/token-economy.mdc`](.cursor/rules/token-economy.mdc) into your
@@ -69,8 +81,8 @@ curl -O https://raw.githubusercontent.com/gatalifeltd/economizer-skills/main/AGE
 
 ## Does it actually work?
 
-Read the full story — hypothesis → 3 experiment series → numbers → conclusions — in
-**[FINDINGS.md](FINDINGS.md)**. Output reduction with the minimal rules (vs no policy):
+Read the full story — hypothesis → 4 experiment series → numbers → conclusions — in
+**[FINDINGS.md](FINDINGS.md)**. Output reduction with the 3 output rules (vs no policy, series 3):
 
 | Agent | output Δ |
 |-------|---------:|
@@ -81,21 +93,24 @@ Read the full story — hypothesis → 3 experiment series → numbers → concl
 
 Reproduce it yourself: [`benchmarks/`](benchmarks/) (`bash run_min.sh && python3 analyze_min.py`).
 
-## The longer story: 12 rules, and why only 3 ship
+## The longer story: 12 rules, and why only some ship
 
-The three golden rules are distilled from a longer list of 12. They split into two tiers:
+The rules are distilled from a longer list of 12. They split into two tiers:
 
 - **Tier A — in-session behavior the model can follow** (trim outputs, terse answers, read
   the minimum, deterministic code over LLM calls, compact running state). A file the model
-  *reads* can influence these. The three golden rules are the subset that actually moved the
-  needle in testing.
+  *reads* can influence these. Rules 1-3 are the subset that moved output in testing.
 - **Tier B — orchestration the model can't do to itself** (new session per task, cache the
   stable prompt prefix, retrieval token budgets, route simple steps to a cheaper model,
-  split plan/execute/review into separate calls, measure cost per workflow). These are
-  decisions made by the *program* that runs the agent — they belong to whoever builds the
-  loop, not in a file the model reads. Real, but out of scope for a drop-in rule.
+  split plan/execute/review into separate calls, measure cost per workflow). These belong to
+  whoever builds or configures the loop — for Claude Code users, that is the [PLAYBOOK](PLAYBOOK.md).
 
 The full 12-rule reference lives in [FINDINGS.md](FINDINGS.md).
+
+## Contributing
+
+Edit the rules only in [`CLAUDE.md`](CLAUDE.md), then run `bash scripts/sync-rules.sh`; CI fails if
+`AGENTS.md`, the Cursor rule or the skill drift from it.
 
 ## From the makers
 
