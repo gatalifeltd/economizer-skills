@@ -30,18 +30,9 @@ half of them restated context.
 
 **After:** "`src/billing/ledger.py:142` adds the fee twice; drop the second `+ fee`."
 
-## Rule 4 — One small screenshot per check
-
-A full-size screenshot is ~1.6k tokens, re-read on every later call.
-
-**Before:** a full screenshot after every click while checking a form.
-
-**After:** one scaled screenshot to find the area, then a zoom on the field you are checking. Full
-size only for evidence a human will review.
-
 ## Optional — not in the rules file
 
-These were rules 4, 5 and 7 until December 2026. Measured on two months of real sessions they touch only a few percent of the bill, and a longer rules file weakened rules 1-3 in the benchmark, so they moved to [PLAYBOOK.md](PLAYBOOK.md#optional-rules-for-long-sessions).
+These were rules 4-7 until December 2026. Measured on two months of real sessions they touch only a few percent of the bill, and a longer rules file weakened rules 1-3 in the benchmark, so they moved to [PLAYBOOK.md](PLAYBOOK.md#optional-rules-for-long-sessions).
 
 ### Batch independent calls
 
@@ -71,3 +62,12 @@ context for the rest of the session.
 **After:** "Find where retries for failed payments are scheduled; return file:line and a two-line
 summary" to a search subagent. The main session gets the conclusion, then opens only the cited lines
 before editing.
+
+### One small screenshot per check
+
+A full-size screenshot is ~1.6k tokens, re-read on every later call.
+
+**Before:** a full screenshot after every click while checking a form.
+
+**After:** one scaled screenshot to find the area, then a zoom on the field you are checking. Full
+size only for evidence a human will review.

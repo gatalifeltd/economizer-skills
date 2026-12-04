@@ -2,14 +2,14 @@
 
 **Make your coding agent cheaper — without making it dumber.**
 
-Four drop-in rules for Claude, Cursor, and Codex, a playbook of settings, and a script that shows
+Three drop-in rules for Claude, Cursor, and Codex, a playbook of settings, and a script that shows
 where your tokens actually go. Not vibes — [we measured it](FINDINGS.md): in December 2026, ~240
 headless A/B runs and sessions across **six current agents** (Codex terra and sol, Cursor Composer
 2.5 and Grok 4.7, Claude Opus 5.5 and Sonnet 5.5), plus two months of our own daily Claude Code usage.
 
 > **In a 6-turn coding session the rules cut price-weighted cost by 10% and output by 20%**, pooled
-> over all six agents (p = 0.016 and p < 0.001). A longer 7-rule file did worse on output and no better
-> on cost — so we ship four.
+> over all six agents (p = 0.016 and p < 0.001) — 29% cost on Claude Opus 5.5. Longer files did worse:
+> 4 rules cut session cost 3%, 7 rules 8% — so we ship exactly the three-rule text we measured.
 
 ![output tokens by policy arm](benchmarks/chart_min-2026-12_output.svg)
 
@@ -20,18 +20,16 @@ until December; the extra rules diluted the three that work. Details in [FINDING
 
 | # | Rule | Evidence |
 |---|---|---|
-| 1 | **Trim tool outputs to the few fields that matter** — never echo full logs or files back. | rules 1-3 together: output −19% on single tasks, −20% and cost −10% in 6-turn sessions (six agents) |
-| 2 | **Answer terse and structured, with hard caps** — ≤ N items, one sentence each, diff-only. | (same) |
-| 3 | **Don't restate context or quote large blocks back** — reference by path/line, don't reproduce. | (same) |
-| 4 | **One small screenshot per check** — scaled or zoomed for your own checks; full size only for QA evidence a human reviews. | real usage: screenshots −90%, images 3.1% → 0.7% of the bill |
+| 1 | **Trim tool outputs to the few fields that matter**; never echo full logs/files back. | rules 1-3 together: output −19% on single tasks, −20% and cost −10% in 6-turn sessions (six agents) |
+| 2 | **Answer terse and structured, with hard caps** (≤ N items, one sentence each, diff-only). | (same) |
+| 3 | **Don't restate context or quote large blocks back** — reference, don't reproduce. | (same) |
 
-Full text: [`CLAUDE.md`](CLAUDE.md); before/after examples: [EXAMPLES.md](EXAMPLES.md).
+Full text: [`CLAUDE.md`](CLAUDE.md), the exact text we benchmarked; before/after examples: [EXAMPLES.md](EXAMPLES.md).
 
-> For trivial one-liners, use judgment — brevity shouldn't cost correctness.
-
-**Why not more rules?** We tried seven. Batching calls, reading by range and sending exploration to a
-subagent touch at most a few percent of a real bill, and the longer file weakened rules 1-3 (output
-−8% instead of −20%). They live on as optional advice in the
+**Why not more rules?** Every longer file we measured did worse. Seven rules (batching, ranged reads,
+small screenshots, subagent exploration on top) cut output 8% instead of 20%; v2.0.0's four rules
+(small screenshots added, bolder formatting, a "use judgment" line) cut it 14% and session cost only 3%.
+The extra rules touch a few percent of a real bill at most, so they live on as optional advice in the
 [PLAYBOOK](PLAYBOOK.md#optional-rules-for-long-sessions).
 
 ## Beyond the rules: settings move more

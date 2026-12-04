@@ -5,7 +5,9 @@
 # (whole files, repeated reads, screenshots, verbose answers) is paid again on every later call. This is
 # where the cache rules (4-7) can act; analyze_cost.py totals price-weighted cost per session.
 #
-# Arms: without (no policy), min (the 3 output rules, policy_min/), shipped (repo-root rules);
+# Arms: without (no policy), min (the 3 output rules, policy_min/; shipped verbatim since v2.0.1),
+#       four (the v2.0.0 4-rule file, policy_4/), root (the repo root as it is now),
+#       shipped (the 7-rule file until v2.0.0, policy_7/);
 #       full (old 12-rule policy_full/) is available but off by default.
 # Isolation as in run_min.sh: claude --setting-sources project,local; Codex in a temporary CODEX_HOME.
 #
@@ -26,7 +28,7 @@ CODEX_EFFORT="${CODEX_EFFORT:-medium}"
 
 REPS="${REPS:-3}"
 AGENTS="${AGENTS:-terra sol composer grok opus sonnet}"
-CONDITIONS="${CONDITIONS:-without min shipped}"
+CONDITIONS="${CONDITIONS:-without min}"
 TURNS="${TURNS:-6}"                        # 0 = all lines in session.txt
 TAG="${TAG:-heavy-2026-12}"
 DRY_RUN="${DRY_RUN:-0}"
@@ -65,7 +67,9 @@ inject() {  # $1=condition $2=workdir
   case "$1" in
     full)    src="$HERE/policy_full" ;;
     min)     src="$HERE/policy_min" ;;
-    shipped) src="$ROOT" ;;
+    shipped) src="$HERE/policy_7" ;;   # the 7-rule file shipped until v2.0.0
+    four)    src="$HERE/policy_4" ;;   # the 4-rule file of v2.0.0
+    root)    src="$ROOT" ;;              # whatever the repo root ships now (the 3-rule text since v2.0.1)
     *)       return 0 ;;
   esac
   cp "$src/CLAUDE.md" "$src/AGENTS.md" "$2/"
