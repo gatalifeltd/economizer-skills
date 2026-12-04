@@ -14,13 +14,18 @@ ARMS = ["without", "full", "min", "shipped"]
 COLORS = {"without": "#bbb", "full": "#f59e0b", "min": "#16a34a", "shipped": "#2563eb"}
 
 
-def parse(family, path):
-    """(input incl. cache, output incl. reasoning) from one raw agent output, or None."""
+# Relative price weights per token (uncached input = 1), the usual list-price ratios; one set for all
+# providers, so compare arms within an agent, not agents with each other.
+WEIGHTS = dict(fresh=1.0, read=0.1, write=1.25, out=5.0)
+
+
+def usage(family, path):
+    """Token breakdown {fresh, read, write, out} from one raw agent output, or None."""
     if not os.path.exists(path):
         return None
     text = open(path, encoding="utf-8", errors="replace").read()
     if family == "codex":
-        inp = out = 0
+        best = None
         for line in text.splitlines():
             if '"usage"' not in line:
                 continue
@@ -29,9 +34,10 @@ def parse(family, path):
             except Exception:
                 continue
             if "input_tokens" in u:
-                inp = max(inp, u.get("input_tokens", 0))
-                out = max(out, u.get("output_tokens", 0) + u.get("reasoning_output_tokens", 0))
-        return (inp, out)
+                cached = u.get("cached_input_tokens", 0)
+                best = dict(fresh=u["input_tokens"] - cached, read=cached, write=u.get("cache_write_input_tokens", 0),
+                            out=u.get("output_tokens", 0) + u.get("reasoning_output_tokens", 0))
+        return best
     try:
         d = json.loads(text, strict=False)
     except Exception:
@@ -40,9 +46,20 @@ def parse(family, path):
         return None
     u = d.get("usage", {})
     if family == "claude":
-        return (u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0),
-                u.get("output_tokens", 0))
-    return (u.get("inputTokens", 0) + u.get("cacheReadTokens", 0), u.get("outputTokens", 0) + u.get("reasoningTokens", 0))
+        return dict(fresh=u.get("input_tokens", 0), read=u.get("cache_read_input_tokens", 0),
+                    write=u.get("cache_creation_input_tokens", 0), out=u.get("output_tokens", 0))
+    return dict(fresh=u.get("inputTokens", 0), read=u.get("cacheReadTokens", 0), write=u.get("cacheWriteTokens", 0),
+                out=u.get("outputTokens", 0) + u.get("reasoningTokens", 0))
+
+
+def cost(u):
+    return sum(u[k] * w for k, w in WEIGHTS.items())
+
+
+def parse(family, path):
+    """(input incl. cache, output incl. reasoning) from one raw agent output, or None."""
+    u = usage(family, path)
+    return (u["fresh"] + u["read"] + u["write"], u["out"]) if u else None
 
 
 def mean(xs): return statistics.mean(xs) if xs else 0
@@ -52,17 +69,18 @@ def main():
     if not os.path.exists(MANIFEST):
         raise SystemExit(f"no runs/{TAG}/manifest.jsonl — run run_min.sh first")
     rows = [json.loads(l) for l in open(MANIFEST) if l.strip()]
-    inp = defaultdict(list); out = defaultdict(list); tot = defaultdict(list)
+    inp = defaultdict(list); out = defaultdict(list); tot = defaultdict(list); cst = defaultdict(list)
     models = {}; failed = 0
     for r in rows:
         fam = r.get("family") or ("codex" if r["agent"] == "codex" else "cursor")
-        m = parse(fam, os.path.join(HERE, r["raw"])) if r.get("exit_code", 1) == 0 else None
+        u = usage(fam, os.path.join(HERE, r["raw"])) if r.get("exit_code", 1) == 0 else None
+        m = (u["fresh"] + u["read"] + u["write"], u["out"]) if u else None
         if not m or m[1] == 0:
             failed += 1
             continue
         models[r["agent"]] = r.get("model", "?")
         k = (r["agent"], r["condition"])
-        inp[k].append(m[0]); out[k].append(m[1]); tot[k].append(m[0] + m[1])
+        inp[k].append(m[0]); out[k].append(m[1]); tot[k].append(m[0] + m[1]); cst[k].append(cost(u))
 
     agents = list(dict.fromkeys(r["agent"] for r in rows if any(a == r["agent"] for a, _ in tot)))
     conds = [c for c in ARMS if any(k[1] == c for k in tot)]
@@ -78,6 +96,14 @@ def main():
     for a in agents:
         wo = mean(out.get((a, "without"), []))
         vals = [mean(out.get((a, c), [])) for c in conds]
+        lines.append(f"| {a} | " + " | ".join(f"{v:,.0f}" for v in vals) + " | "
+                     + " | ".join(pct(wo, v) for c, v in zip(conds, vals) if c != "without") + " |")
+    lines += ["", "## Price-weighted cost (uncached input 1, cache read 0.1, cache write 1.25, output 5)", "",
+              "| Agent | " + " | ".join(conds) + " | " + " | ".join(f"{c} Δ" for c in conds if c != "without") + " |",
+              "|-------|" + "------:|" * (2 * len(conds) - 1)]
+    for a in agents:
+        wo = mean(cst.get((a, "without"), []))
+        vals = [mean(cst.get((a, c), [])) for c in conds]
         lines.append(f"| {a} | " + " | ".join(f"{v:,.0f}" for v in vals) + " | "
                      + " | ".join(pct(wo, v) for c, v in zip(conds, vals) if c != "without") + " |")
     lines += ["", "## Mean tokens per arm", "",

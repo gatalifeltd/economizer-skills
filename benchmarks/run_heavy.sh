@@ -1,40 +1,55 @@
 #!/usr/bin/env bash
-# Heavy multi-turn benchmark: one persistent session of N turns over a large
-# (~120k-token) codebase fixture, run WITH and WITHOUT the policy files.
+# Multi-turn benchmark: one persistent session of N turns over a ~120k-token codebase fixture, per policy arm.
 #
-# The point: in a long session every turn resends the prior transcript, so any
-# bloat an agent adds early (fat file dumps, verbose answers) is paid for again
-# on every later turn. The economy rules suppress that bloat — savings compound
-# with session length. We sum tokens across all turns of the session.
+# In a long session every call re-reads the whole context from cache, so what an agent pulls in early
+# (whole files, repeated reads, screenshots, verbose answers) is paid again on every later call. This is
+# where the cache rules (4-7) can act; analyze_heavy.py sums price-weighted cost over all turns.
 #
-# Usage:
-#   bash run_heavy.sh
-#   REPS=1 AGENTS=codex TURNS=4 bash run_heavy.sh        # quick validation
-#   DRY_RUN=1 bash run_heavy.sh
+# Arms: without (no policy), min (the 3 output rules, policy_min/), shipped (repo-root rules);
+#       full (old 12-rule policy_full/) is available but off by default.
+# Isolation as in run_min.sh: claude --setting-sources project,local; Codex in a temporary CODEX_HOME.
+#
+# Usage: bash run_heavy.sh
+#        REPS=1 AGENTS=sonnet TURNS=2 bash run_heavy.sh   # smoke test
+#        TAG=heavy POLICY=... CONDITIONS="without with"   # the June 2026 layout is in git history
 set -u
 
-CODEX_MODEL="${CODEX_MODEL:-gpt-5.5}"
-CURSOR_MODEL="${CURSOR_MODEL:-composer-2.5}"
-OPUS_MODEL="${OPUS_MODEL:-claude-opus-4-8-high}"        # Claude via Cursor backend
-SONNET_MODEL="${SONNET_MODEL:-claude-4.6-sonnet-medium}"
+TERRA_MODEL="${TERRA_MODEL:-gpt-6.1-terra}"
+SOL_MODEL="${SOL_MODEL:-gpt-6.2-sol}"
+COMPOSER_MODEL="${COMPOSER_MODEL:-composer-2.5}"
+GROK_MODEL="${GROK_MODEL:-grok-4.7-medium}"
+OPUS_MODEL="${OPUS_MODEL:-claude-opus-5-5}"
+SONNET_MODEL="${SONNET_MODEL:-claude-sonnet-5-5}"
+CODEX_EFFORT="${CODEX_EFFORT:-medium}"
 
-REPS="${REPS:-2}"
-AGENTS="${AGENTS:-codex cursor}"          # add: opus sonnet  (Claude via cursor)
-CONDITIONS="${CONDITIONS:-without with}"
-TURNS="${TURNS:-0}"                        # 0 = all lines in session.txt
+REPS="${REPS:-3}"
+AGENTS="${AGENTS:-terra sol composer grok opus sonnet}"
+CONDITIONS="${CONDITIONS:-without min shipped}"
+TURNS="${TURNS:-6}"                        # 0 = all lines in session.txt
+TAG="${TAG:-heavy-2026-12}"
 DRY_RUN="${DRY_RUN:-0}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-POLICY="${POLICY:-$HERE/policy_full}"   # policy under test; the published results used the 12-rule file. POLICY=$ROOT tests the shipped rules
 FIX="$HERE/tasks_heavy/codebase"
 SESSION="$HERE/tasks_heavy/session.txt"
-RUNS="$HERE/runs/heavy"
-mkdir -p "$RUNS"
+RUNS="$HERE/runs/$TAG"; mkdir -p "$RUNS"
 MANIFEST="$RUNS/manifest.jsonl"
 
 now_ms() { python3 -c 'import time;print(int(time.time()*1000))'; }
 jstr()   { python3 -c 'import json,sys;print(json.dumps(sys.argv[1]))' "$1"; }
+
+CODEX_HOME_ISO="$(mktemp -d)"
+ln -s "$HOME/.codex/auth.json" "$CODEX_HOME_ISO/auth.json"
+printf 'model_reasoning_effort = "%s"\n' "$CODEX_EFFORT" > "$CODEX_HOME_ISO/config.toml"
+cleanup() {
+  if [ -f "$CODEX_HOME_ISO/auth.json" ] && [ ! -L "$CODEX_HOME_ISO/auth.json" ]; then
+    cp "$HOME/.codex/auth.json" "$HOME/.codex/auth.json.bak-bench" && cp "$CODEX_HOME_ISO/auth.json" "$HOME/.codex/auth.json"
+    echo "codex auth refreshed during the run; copied back (old one in ~/.codex/auth.json.bak-bench)"
+  fi
+  rm -rf "$CODEX_HOME_ISO"
+}
+trap cleanup EXIT
 
 PROMPTS=()
 while IFS= read -r _line || [ -n "$_line" ]; do
@@ -43,67 +58,85 @@ done < "$SESSION"
 [ "$TURNS" -gt 0 ] && PROMPTS=("${PROMPTS[@]:0:$TURNS}")
 NTURNS=${#PROMPTS[@]}
 
+inject() {  # $1=condition $2=workdir
+  local src
+  case "$1" in
+    full)    src="$HERE/policy_full" ;;
+    min)     src="$HERE/policy_min" ;;
+    shipped) src="$ROOT" ;;
+    *)       return 0 ;;
+  esac
+  cp "$src/CLAUDE.md" "$src/AGENTS.md" "$2/"
+  mkdir -p "$2/.cursor/rules"; cp "$src/.cursor/rules/token-economy.mdc" "$2/.cursor/rules/"
+}
+
+sid_of() {  # $1=family $2=raw output of the first turn
+  python3 - "$1" "$2" <<'EOF'
+import json, sys
+fam, path = sys.argv[1], sys.argv[2]
+text = open(path, errors="replace").read()
+if fam == "codex":
+    for l in text.splitlines():
+        if "thread_id" in l:
+            print(json.loads(l).get("thread_id", "")); break
+else:
+    try: print(json.loads(text, strict=False).get("session_id", ""))
+    except Exception: print("")
+EOF
+}
+
 run_session() {
   local agent="$1" cond="$2" rep="$3"
   local id="heavy__${agent}__${cond}__r${rep}"
   local wd; wd="$(mktemp -d)"
   cp -R "$FIX/." "$wd/"
-  if [ "$cond" = "with" ]; then
-    cp "$POLICY/CLAUDE.md" "$POLICY/AGENTS.md" "$wd/" 2>/dev/null
-    mkdir -p "$wd/.cursor/rules"; cp "$POLICY/.cursor/rules/token-economy.mdc" "$wd/.cursor/rules/" 2>/dev/null
-  fi
+  inject "$cond" "$wd"
 
-  local model raws=() sid="" t0 t1
+  local model family
   case "$agent" in
-    codex)  model="$CODEX_MODEL" ;;
-    cursor) model="$CURSOR_MODEL" ;;
-    opus)   model="$OPUS_MODEL" ;;
-    sonnet) model="$SONNET_MODEL" ;;
+    terra|sol)     family=codex;  [ "$agent" = terra ] && model="$TERRA_MODEL" || model="$SOL_MODEL" ;;
+    composer|grok) family=cursor; [ "$agent" = composer ] && model="$COMPOSER_MODEL" || model="$GROK_MODEL" ;;
+    opus|sonnet)   family=claude; [ "$agent" = opus ] && model="$OPUS_MODEL" || model="$SONNET_MODEL" ;;
     *) echo "unknown agent $agent" >&2; rm -rf "$wd"; return 1 ;;
   esac
 
   echo ">> $id ($NTURNS turns, model=$model)"
-  t0="$(now_ms)"
-  local k=0
+  local raws=() sid="" k=0 fails=0 t0 t1; t0="$(now_ms)"
   for prompt in "${PROMPTS[@]}"; do
     k=$((k+1))
     local raw; raw="$RUNS/${id}__t$(printf '%02d' "$k").out"
-    raws+=("runs/heavy/$(basename "$raw")")
-    if [ "$DRY_RUN" = "1" ]; then echo "  [dry] turn $k ($cond/$agent) sid=$sid"; continue; fi
-
-    case "$agent" in
+    raws+=("runs/$TAG/$(basename "$raw")")
+    if [ "$DRY_RUN" = "1" ]; then echo "  [dry] turn $k"; continue; fi
+    local cmd
+    case "$family" in
       codex)
-        if [ "$k" -eq 1 ]; then
-          ( cd "$wd" && codex exec --json --skip-git-repo-check -m "$model" "$prompt" ) >"$raw" 2>/dev/null
-          sid="$(python3 -c 'import json,sys;[print(json.loads(l).get("thread_id","")) for l in open(sys.argv[1]) if "thread_id" in l]' "$raw" | head -1)"
-        else
-          ( cd "$wd" && codex exec resume "$sid" --json --skip-git-repo-check "$prompt" ) >"$raw" 2>/dev/null
-        fi ;;
-      *)  # cursor-family (cursor/opus/sonnet) all via cursor-agent
-        if [ "$k" -eq 1 ]; then
-          ( cd "$wd" && cursor-agent -p --output-format json --force --trust --model "$model" "$prompt" ) >"$raw" 2>/dev/null
-          sid="$(python3 -c 'import json,sys;print(json.loads(open(sys.argv[1]).read(),strict=False).get("session_id",""))' "$raw" 2>/dev/null)"
-        else
-          ( cd "$wd" && cursor-agent -p --output-format json --resume "$sid" --force --trust --model "$model" "$prompt" ) >"$raw" 2>/dev/null
-        fi ;;
+        if [ "$k" -eq 1 ]; then cmd=(env CODEX_HOME="$CODEX_HOME_ISO" codex exec --json --skip-git-repo-check -m "$model" "$prompt")
+        else cmd=(env CODEX_HOME="$CODEX_HOME_ISO" codex exec resume "$sid" --json --skip-git-repo-check "$prompt"); fi ;;
+      cursor)
+        if [ "$k" -eq 1 ]; then cmd=(cursor-agent -p --output-format json --force --trust --model "$model" "$prompt")
+        else cmd=(cursor-agent -p --output-format json --resume "$sid" --force --trust --model "$model" "$prompt"); fi ;;
+      claude)
+        # prompt right after -p: --allowedTools takes several values and would swallow it
+        cmd=(claude -p "$prompt" --output-format json --model "$model" --setting-sources project,local
+             --permission-mode dontAsk --allowedTools "Read,Grep,Glob,Bash")
+        [ "$k" -gt 1 ] && cmd+=(--resume "$sid") ;;
     esac
+    ( cd "$wd" && "${cmd[@]}" ) >"$raw" 2>/dev/null || fails=$((fails+1))
+    [ "$k" -eq 1 ] && sid="$(sid_of "$family" "$raw")"
+    [ -z "$sid" ] && { echo "  no session id after turn 1; stopping this session" >&2; fails=$((fails+1)); break; }
   done
   t1="$(now_ms)"
 
   [ "$DRY_RUN" = "1" ] && { rm -rf "$wd"; return 0; }
   local raws_json; raws_json="$(printf '%s\n' "${raws[@]}" | python3 -c 'import json,sys;print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
-  printf '{"id":%s,"agent":%s,"condition":%s,"rep":%d,"model":%s,"turns":%d,"wall_ms":%d,"session_id":%s,"raws":%s}\n' \
-    "$(jstr "$id")" "$(jstr "$agent")" "$(jstr "$cond")" "$rep" "$(jstr "$model")" \
-    "$NTURNS" "$((t1-t0))" "$(jstr "$sid")" "$raws_json" >>"$MANIFEST"
+  printf '{"id":%s,"agent":%s,"family":%s,"condition":%s,"rep":%d,"model":%s,"turns":%d,"failed_turns":%d,"wall_ms":%d,"session_id":%s,"raws":%s}\n' \
+    "$(jstr "$id")" "$(jstr "$agent")" "$(jstr "$family")" "$(jstr "$cond")" "$rep" "$(jstr "$model")" \
+    "$NTURNS" "$fails" "$((t1-t0))" "$(jstr "$sid")" "$raws_json" >>"$MANIFEST"
   rm -rf "$wd"
 }
 
-echo "heavy: agents=[$AGENTS] reps=$REPS turns=$NTURNS"
-for agent in $AGENTS; do
-  for cond in $CONDITIONS; do
-    for rep in $(seq 1 "$REPS"); do
-      run_session "$agent" "$cond" "$rep"
-    done
-  done
+echo "$TAG: agents=[$AGENTS] conditions=[$CONDITIONS] reps=$REPS turns=$NTURNS"
+for rep in $(seq 1 "$REPS"); do        # reps outermost: a stopped run still covers every cell
+  for agent in $AGENTS; do for cond in $CONDITIONS; do run_session "$agent" "$cond" "$rep"; done; done
 done
-echo "done -> $MANIFEST ; next: python3 analyze_heavy.py"
+echo "done -> $MANIFEST ; next: TAG=$TAG python3 analyze_heavy.py"
