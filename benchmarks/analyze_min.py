@@ -1,23 +1,33 @@
 #!/usr/bin/env python3
-"""Aggregate the 3-arm output-heavy benchmark (runs/min/manifest.jsonl).
+"""Aggregate the output-heavy benchmark (runs/$TAG/manifest.jsonl; TAG=min is the June 2026 run).
 
-Reports input / output / total tokens per arm (without / full / min) per agent,
-and the total-token reduction of full and min vs without. The story: 'min' keeps
-the output-shrinking benefit with almost none of the file-weight cost.
+Reports input / output / total tokens per arm and agent, and each arm's change vs no policy.
+Writes RESULTS_<TAG>.md and chart_<TAG>.svg / chart_<TAG>_output.svg (TAG=min keeps the June names).
 """
 import json, os, statistics
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MANIFEST = os.path.join(HERE, "runs", "min", "manifest.jsonl")
+TAG = os.environ.get("TAG", "min-2026-12")
+MANIFEST = os.path.join(HERE, "runs", TAG, "manifest.jsonl")
+ARMS = ["without", "full", "min", "shipped"]
+COLORS = {"without": "#bbb", "full": "#f59e0b", "min": "#16a34a", "shipped": "#2563eb"}
+# legend names; "shipped" is the 7-rule file shipped until December 2026, not today's 4-rule file
+LABELS = {"without": "no rules", "full": "12 rules", "min": "3 rules", "shipped": "7 rules"}
 
 
-def parse(agent, path):
+# Relative price weights per token (uncached input = 1), the usual list-price ratios; one set for all
+# providers, so compare arms within an agent, not agents with each other.
+WEIGHTS = dict(fresh=1.0, read=0.1, write=1.25, out=5.0)
+
+
+def usage(family, path):
+    """Token breakdown {fresh, read, write, out} from one raw agent output, or None."""
     if not os.path.exists(path):
         return None
     text = open(path, encoding="utf-8", errors="replace").read()
-    if agent == "codex":
-        inp = out = 0
+    if family == "codex":
+        best = None
         for line in text.splitlines():
             if '"usage"' not in line:
                 continue
@@ -26,15 +36,32 @@ def parse(agent, path):
             except Exception:
                 continue
             if "input_tokens" in u:
-                inp = max(inp, u.get("input_tokens", 0))
-                out = max(out, u.get("output_tokens", 0) + u.get("reasoning_output_tokens", 0))
-        return (inp, out)
-    else:
-        try:
-            u = json.loads(text, strict=False).get("usage", {})
-        except Exception:
-            return None
-        return (u.get("inputTokens", 0) + u.get("cacheReadTokens", 0), u.get("outputTokens", 0))
+                cached = u.get("cached_input_tokens", 0)
+                best = dict(fresh=u["input_tokens"] - cached, read=cached, write=u.get("cache_write_input_tokens", 0),
+                            out=u.get("output_tokens", 0) + u.get("reasoning_output_tokens", 0))
+        return best
+    try:
+        d = json.loads(text, strict=False)
+    except Exception:
+        return None
+    if d.get("is_error"):
+        return None
+    u = d.get("usage", {})
+    if family == "claude":
+        return dict(fresh=u.get("input_tokens", 0), read=u.get("cache_read_input_tokens", 0),
+                    write=u.get("cache_creation_input_tokens", 0), out=u.get("output_tokens", 0))
+    return dict(fresh=u.get("inputTokens", 0), read=u.get("cacheReadTokens", 0), write=u.get("cacheWriteTokens", 0),
+                out=u.get("outputTokens", 0) + u.get("reasoningTokens", 0))
+
+
+def cost(u):
+    return sum(u[k] * w for k, w in WEIGHTS.items())
+
+
+def parse(family, path):
+    """(input incl. cache, output incl. reasoning) from one raw agent output, or None."""
+    u = usage(family, path)
+    return (u["fresh"] + u["read"] + u["write"], u["out"]) if u else None
 
 
 def mean(xs): return statistics.mean(xs) if xs else 0
@@ -42,94 +69,92 @@ def mean(xs): return statistics.mean(xs) if xs else 0
 
 def main():
     if not os.path.exists(MANIFEST):
-        raise SystemExit("no runs/min/manifest.jsonl — run run_min.sh first")
+        raise SystemExit(f"no runs/{TAG}/manifest.jsonl — run run_min.sh first")
     rows = [json.loads(l) for l in open(MANIFEST) if l.strip()]
-    inp = defaultdict(list); out = defaultdict(list); tot = defaultdict(list)
-    models = {}
+    inp = defaultdict(list); out = defaultdict(list); tot = defaultdict(list); cst = defaultdict(list)
+    models = {}; failed = 0
     for r in rows:
-        if r.get("exit_code", 1) != 0:
-            continue
-        m = parse(r["agent"], os.path.join(HERE, r["raw"]))
+        fam = r.get("family") or ("codex" if r["agent"] == "codex" else "cursor")
+        u = usage(fam, os.path.join(HERE, r["raw"])) if r.get("exit_code", 1) == 0 else None
+        m = (u["fresh"] + u["read"] + u["write"], u["out"]) if u else None
         if not m or m[1] == 0:
+            failed += 1
             continue
         models[r["agent"]] = r.get("model", "?")
         k = (r["agent"], r["condition"])
-        inp[k].append(m[0]); out[k].append(m[1]); tot[k].append(m[0] + m[1])
+        inp[k].append(m[0]); out[k].append(m[1]); tot[k].append(m[0] + m[1]); cst[k].append(cost(u))
 
-    agents = sorted({a for a, _ in tot})
-    conds = ["without", "full", "min"]
-    lines = ["# Minimal-Policy Benchmark (output-heavy tasks)", "",
-             "_3 arms: no policy / full 12-rule policy / 3-rule minimal policy. "
-             "Generated by `analyze_min.py`._", "",
-             f"- Agents / models: " + ", ".join(f"**{a}** (`{models.get(a,'?')}`)" for a in agents),
-             f"- Tasks: " + ", ".join(sorted({r['task'] for r in rows})),
-             f"- Reps per cell: up to {max((r['rep'] for r in rows), default=0)}", "",
-             "## Mean tokens per arm", "",
-             "| Agent | Arm | Input | Output | Total | Δ total vs without |",
-             "|-------|-----|------:|-------:|------:|-------------------:|"]
+    agents = list(dict.fromkeys(r["agent"] for r in rows if any(a == r["agent"] for a, _ in tot)))
+    conds = [c for c in ARMS if any(k[1] == c for k in tot)]
+    pct = lambda base, v: f"{(v - base) / base * 100:+.1f}%" if base else "—"
+    lines = [f"# Output-heavy benchmark ({TAG})", "",
+             f"_Arms: {' / '.join(f'{c} ({LABELS[c]})' for c in conds)}. Generated by `TAG={TAG} python3 analyze_min.py`._", "",
+             "- Agents / models: " + ", ".join(f"**{a}** (`{models.get(a, '?')}`)" for a in agents),
+             "- Tasks: " + ", ".join(sorted({r['task'] for r in rows})),
+             f"- Reps per cell: up to {max((r['rep'] for r in rows), default=0)}; runs dropped (error or no usage): {failed}", "",
+             "## Output tokens (the channel the rules control)", "",
+             "| Agent | " + " | ".join(conds) + " | " + " | ".join(f"{c} Δ" for c in conds if c != "without") + " |",
+             "|-------|" + "------:|" * (2 * len(conds) - 1)]
+    for a in agents:
+        wo = mean(out.get((a, "without"), []))
+        vals = [mean(out.get((a, c), [])) for c in conds]
+        lines.append(f"| {a} | " + " | ".join(f"{v:,.0f}" for v in vals) + " | "
+                     + " | ".join(pct(wo, v) for c, v in zip(conds, vals) if c != "without") + " |")
+    lines += ["", "## Price-weighted cost (uncached input 1, cache read 0.1, cache write 1.25, output 5)", "",
+              "| Agent | " + " | ".join(conds) + " | " + " | ".join(f"{c} Δ" for c in conds if c != "without") + " |",
+              "|-------|" + "------:|" * (2 * len(conds) - 1)]
+    for a in agents:
+        wo = mean(cst.get((a, "without"), []))
+        vals = [mean(cst.get((a, c), [])) for c in conds]
+        lines.append(f"| {a} | " + " | ".join(f"{v:,.0f}" for v in vals) + " | "
+                     + " | ".join(pct(wo, v) for c, v in zip(conds, vals) if c != "without") + " |")
+    lines += ["", "## Mean tokens per arm", "",
+              "| Agent | Arm | Input | Output | Total | Δ total vs without | runs |",
+              "|-------|-----|------:|-------:|------:|-------------------:|-----:|"]
     for a in agents:
         base = mean(tot.get((a, "without"), []))
         for c in conds:
-            if (a, c) not in tot:
-                continue
-            tt = mean(tot[(a, c)])
-            d = "—" if c == "without" or not base else f"{(base-tt)/base*100:+.1f}%"
-            lines.append(f"| {a} | {c} | {mean(inp[(a,c)]):,.0f} | {mean(out[(a,c)]):,.0f} | {tt:,.0f} | {d} |")
-
-    lines += ["", "## Output tokens only (the channel the model controls)", "",
-              "| Agent | without | full | min | full Δout | min Δout |",
-              "|-------|--------:|-----:|----:|----------:|---------:|"]
-    chart = []
-    for a in agents:
-        wo = mean(out.get((a, "without"), [])); fu = mean(out.get((a, "full"), [])); mi = mean(out.get((a, "min"), []))
-        fd = f"{(wo-fu)/wo*100:+.1f}%" if wo else "—"
-        md = f"{(wo-mi)/wo*100:+.1f}%" if wo else "—"
-        lines.append(f"| {a} | {wo:,.0f} | {fu:,.0f} | {mi:,.0f} | {fd} | {md} |")
-        chart.append((a, mean(tot.get((a,"without"),[])), mean(tot.get((a,"full"),[])), mean(tot.get((a,"min"),[]))))
-
-    out_chart = [(a, mean(out.get((a, "without"), [])), mean(out.get((a, "full"), [])),
-                  mean(out.get((a, "min"), []))) for a in agents]
-
-    lines += ["", "### Output tokens by arm — the economy (lower = better)", "",
-              "![output by arm](chart_min_output.svg)", "",
-              "### Total tokens by arm (dominated by noisy, cached input)", "",
-              "![total by arm](chart_min.svg)", ""]
-    open(os.path.join(HERE, "RESULTS_min.md"), "w").write("\n".join(lines) + "\n")
-    write_chart(chart, "chart_min.svg", "Total tokens by policy arm (input-dominated)")
-    write_chart(out_chart, "chart_min_output.svg",
-                "Output tokens by policy arm — lower is cheaper (output ≈ 5× input)",
-                highlight="min")
-    print("wrote RESULTS_min.md, chart_min.svg, chart_min_output.svg")
-    for a, w, f, m in chart:
-        print(f"  {a}: total without={w:,.0f} full={f:,.0f} min={m:,.0f}")
+            if (a, c) in tot:
+                tt = mean(tot[(a, c)])
+                lines.append(f"| {a} | {c} | {mean(inp[(a, c)]):,.0f} | {mean(out[(a, c)]):,.0f} | {tt:,.0f} | "
+                             f"{'—' if c == 'without' else pct(base, tt)} | {len(tot[(a, c)])} |")
+    stem = "chart_min" if TAG == "min" else f"chart_{TAG}"
+    lines += ["", "### Output tokens by arm (lower = better)", "", f"![output by arm]({stem}_output.svg)", "",
+              "### Total tokens by arm (dominated by cached input)", "", f"![total by arm]({stem}.svg)", ""]
+    res = "RESULTS_min.md" if TAG == "min" else f"RESULTS_{TAG}.md"
+    open(os.path.join(HERE, res), "w").write("\n".join(lines) + "\n")
+    write_chart([(a, [mean(tot.get((a, c), [])) for c in conds]) for a in agents], conds, stem + ".svg",
+                "Total tokens by policy arm (input-dominated)")
+    write_chart([(a, [mean(out.get((a, c), [])) for c in conds]) for a in agents], conds, stem + "_output.svg",
+                "Output tokens by policy arm — lower is cheaper", highlight=True)
+    print(f"wrote {res}, {stem}.svg, {stem}_output.svg; dropped runs: {failed}")
 
 
-def write_chart(data, fname, title, highlight=None):
-    W, H, pad = 680, 370, 56
-    maxv = max([max(w, f, m) for _, w, f, m in data] + [1])
-    bw, gap = 24, 150
-    cols = {"without": "#bbb", "full": "#f59e0b", "min": "#16a34a"}
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="sans-serif">']
-    svg.append(f'<text x="{W/2}" y="24" text-anchor="middle" font-size="14" font-weight="700">{title}</text>')
+def write_chart(data, conds, fname, title, highlight=False):
+    bw, gap, pad = 20, 26 + 23 * len(conds), 56
+    W, H = max(680, pad * 2 + 30 + gap * len(data)), 370
+    maxv = max([v for _, vs in data for v in vs] + [1])
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="sans-serif">',
+           f'<text x="{W/2}" y="24" text-anchor="middle" font-size="14" font-weight="700">{title}</text>']
     base = H - pad
     svg.append(f'<line x1="{pad}" y1="{base}" x2="{W-pad}" y2="{base}" stroke="#999"/>')
-    for i, (a, w, f, m) in enumerate(data):
-        x = pad + 30 + i * gap
-        for j, (lab, v) in enumerate([("without", w), ("full", f), ("min", m)]):
-            h = (v / maxv) * (H - 2 * pad) if maxv else 0
+    for i, (a, vs) in enumerate(data):
+        x = pad + 30 + i * gap; w = vs[0] if conds[0] == "without" else 0
+        for j, (lab, v) in enumerate(zip(conds, vs)):
+            h = (v / maxv) * (H - 2 * pad)
             bx = x + j * (bw + 3)
-            svg.append(f'<rect x="{bx}" y="{base-h}" width="{bw}" height="{h}" fill="{cols[lab]}"/>')
-            svg.append(f'<text x="{bx+bw/2}" y="{base-h-4}" text-anchor="middle" font-size="8">{v:,.0f}</text>')
-            # savings % for the highlighted arm vs without
-            if highlight and lab == highlight and w:
-                svg.append(f'<text x="{bx+bw/2}" y="{base-h-15}" text-anchor="middle" font-size="9" font-weight="700" fill="#16a34a">{(w-v)/w*100:+.0f}%</text>')
-        svg.append(f'<text x="{x+bw}" y="{base+16}" text-anchor="middle" font-size="11" font-weight="600">{a}</text>')
-    lx = W - pad - 90
-    for k, (lab, col) in enumerate(cols.items()):
-        svg.append(f'<rect x="{lx}" y="{38+k*14}" width="10" height="10" fill="{col}"/>')
-        svg.append(f'<text x="{lx+14}" y="{47+k*14}" font-size="10">{lab}</text>')
+            svg.append(f'<rect x="{bx}" y="{base-h}" width="{bw}" height="{h}" fill="{COLORS[lab]}"/>')
+            svg.append(f'<text x="{bx+bw/2}" y="{base-h-4}" text-anchor="middle" font-size="7">{v:,.0f}</text>')
+            if highlight and lab != "without" and w:
+                svg.append(f'<text x="{bx+bw/2}" y="{base-h-14}" text-anchor="middle" font-size="8" font-weight="700" '
+                           f'fill="{COLORS[lab]}">{(v-w)/w*100:+.0f}%</text>')
+        svg.append(f'<text x="{x + len(conds) * (bw + 3) / 2}" y="{base+16}" text-anchor="middle" font-size="11" font-weight="600">{a}</text>')
+    lx = W - pad - 70
+    for k, lab in enumerate(conds):
+        svg.append(f'<rect x="{lx}" y="{38+k*14}" width="10" height="10" fill="{COLORS[lab]}"/>')
+        svg.append(f'<text x="{lx+14}" y="{47+k*14}" font-size="10">{LABELS[lab]}</text>')
     if highlight:
-        svg.append(f'<text x="{W/2}" y="{H-8}" text-anchor="middle" font-size="9" fill="#16a34a">green % = output saved by the 3-rule "min" set vs no policy</text>')
+        svg.append(f'<text x="{W/2}" y="{H-8}" text-anchor="middle" font-size="9">% = output change vs no policy</text>')
     open(os.path.join(HERE, fname), "w").write("\n".join(svg) + "\n</svg>\n")
 
 
