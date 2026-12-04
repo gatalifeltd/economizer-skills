@@ -96,22 +96,26 @@ cache read on every later call until compaction):
 
 | Rule (Nov 2026 numbering) | Behavior before → after | Share of the main-session bill before → after |
 |---|---|---|
-| Small screenshots (now rule 4) | 1.41 → 0.15 screenshots per 100 calls | images 3.1% → 0.7% |
+| Small screenshots | 1.41 → 0.15 screenshots per 100 calls | images 3.1% → 0.7% |
 | Read by range | 11.6% → 30.2% of Reads ranged | Read results 3.8% → 4.6% (a Read grew from ~1.9k to ~3.8k tokens) |
 | Batch calls | 10.3% → 11.0% messages with 2+ calls | at most ~1.5% if every independent pair were batched |
 | Subagent exploration | 2.62 → 2.72 Agent calls per 100 | at most ~3.4% if every 5+-read run were delegated |
 
 All tool results together were ~18-20% of the main-session bill; the rest is conversation, the fixed
-prefix and output. Only the screenshot rule saved measurably, so it stays in the rules file. The
-other three moved here: in the benchmark the 7-rule file cut output by 8% vs 20% for the 3 output
-rules alone (FINDINGS, series 2), so extra rules cost more than they save.
+prefix and output. Only the screenshot rule saved measurably (~2.4% of the bill). Still, every
+longer file weakened the output rules in the benchmark: 7 rules cut output 8% and 4 rules 14%, vs 20%
+for the 3 output rules alone (FINDINGS, December re-run). So the rules file holds only those three;
+the rest is here, to add if your own audit says it pays.
 
 ## Optional rules for long sessions
 
-Add these to your own `CLAUDE.md` if your sessions read a lot of code and you want to try them;
+Add these to your own `CLAUDE.md` if your sessions read a lot of code or check UIs and you want to try them;
 re-measure with `measure.py audit` two weeks later. For Claude Code, the plugin's read hook already
 notes repeated and whole-file reads without adding text to every request.
 
+- **One small screenshot per check** — scaled or zoomed for your own checks; full size only for QA
+  evidence a human reviews. The one cache rule that saved measurably in our usage (images 3.1% → 0.7%
+  of the bill); worth adding if you check UIs with screenshots.
 - **Batch independent calls into one message** — before each tool call, add every other read, search
   or check you already know you need and that does not depend on its result; send a call alone only
   when the next one needs its result.

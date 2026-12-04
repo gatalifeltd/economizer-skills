@@ -10,10 +10,10 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 TAG = os.environ.get("TAG", "min-2026-12")
 MANIFEST = os.path.join(HERE, "runs", TAG, "manifest.jsonl")
-ARMS = ["without", "full", "min", "shipped"]
-COLORS = {"without": "#bbb", "full": "#f59e0b", "min": "#16a34a", "shipped": "#2563eb"}
-# legend names; "shipped" is the 7-rule file shipped until December 2026, not today's 4-rule file
-LABELS = {"without": "no rules", "full": "12 rules", "min": "3 rules", "shipped": "7 rules"}
+ARMS = ["without", "full", "min", "four", "shipped"]
+COLORS = {"without": "#bbb", "full": "#f59e0b", "min": "#16a34a", "four": "#0d9488", "shipped": "#2563eb"}
+# legend names; "shipped" is the 7-rule file shipped until v2.0.0, "four" the 4-rule file since
+LABELS = {"without": "no rules", "full": "12 rules", "min": "3 rules", "four": "4 rules", "shipped": "7 rules"}
 
 
 # Relative price weights per token (uncached input = 1), the usual list-price ratios; one set for all

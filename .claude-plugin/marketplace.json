@@ -7,8 +7,8 @@
     {
       "name": "token-economy",
       "source": "./",
-      "description": "4 token-economy rules for Claude, Cursor and Codex: trim tool outputs, answer terse, don't reproduce blocks, small screenshots. Cut cost ~10% in long sessions and output ~20% across 6 agents. Plus hooks that keep the rules in every session and a token-audit skill.",
-      "version": "2.0.0",
+      "description": "3 token-economy rules for Claude, Cursor and Codex: trim tool outputs, answer terse, don't reproduce blocks. Cut 6-turn session cost 10% (Opus 29%) and output ~20% across 6 agents. Plus hooks that keep the rules in every session and a token-audit skill.",
+      "version": "2.0.1",
       "author": {
         "name": "gatalife"
       }

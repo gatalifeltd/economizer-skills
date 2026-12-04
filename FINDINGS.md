@@ -37,8 +37,9 @@ The honest answer:
   the auto-compact window (−16% per call measured). See [PLAYBOOK.md](PLAYBOOK.md).
 - **December 2026 re-run, six agents** (Codex terra/sol, Cursor Composer/Grok, Claude Opus/Sonnet
   5.5): the 3 output rules cut output by **~20%** and, in 6-turn sessions, price-weighted cost by
-  **10%** (p = 0.016). The 7-rule file did worse on output (−8%) and no better on cost, so we ship
-  **4 rules**: the 3 output rules plus small screenshots.
+  **10%** (p = 0.016). Every longer file did worse: 7 rules −8% output, and the 4-rule file of
+  v2.0.0 −14% output and only −3% session cost. Since v2.0.1 we ship **exactly the 3-rule text we
+  measured**.
 
 ## The hypothesis
 
@@ -201,8 +202,10 @@ Same fixtures and prompts as June; current models and CLIs. Agents: **terra** (`
 **sol** (`gpt-6.2-sol`) via Codex, **composer** (`composer-2.5`) and **grok** (`grok-4.7-medium`) via
 Cursor, **opus** (`claude-opus-5-5`) and **sonnet** (`claude-sonnet-5-5`) via Claude Code. Each ran
 isolated from the user's global rules (see [benchmarks/README.md](benchmarks/README.md)). Arms:
-**without**, **3 rules** (the output rules, `policy_min/`) and **7 rules** (the file shipped until
-December: output rules plus batching, ranged reads, small screenshots, subagent exploration).
+**without**, **3 rules** (the output rules, `policy_min/`), **7 rules** (the file shipped until
+v2.0.0: output rules plus batching, ranged reads, small screenshots, subagent exploration;
+`policy_7/`) and, run a few hours later, **4 rules** (v2.0.0: the output rules reworded in bold,
+plus small screenshots and a "use judgment" line; `policy_4/`, 2 reps).
 
 Cost weights tokens by list-price ratios: uncached input 1, cache read 0.1, cache write 1.25,
 output 5. Effects are pooled over agents and tasks on a log scale (geometric mean ratio); p is a
@@ -214,7 +217,9 @@ permutation test that shuffles arms inside each agent and task, the interval a b
 |---|---:|---:|---:|---:|
 | 3 rules | **−19%** [−23%, −16%] | <0.001 | −4% [−9%, 0%] | 0.15 |
 | 7 rules | −4% [−8%, 0%] | 0.22 | +1% [−4%, +6%] | 0.80 |
+| 4 rules (without Codex: quota ran out) | −14% [−18%, −10%] | 0.004 | −5% [−8%, −1%] | 0.12 |
 | 3 rules vs 7 rules | **−16%** | <0.001 | −5% | 0.14 |
+| 4 rules vs 3 rules | +6% | 0.18 | +2% | 0.61 |
 
 Output fell with 3 rules for every agent, from −3% (Composer) to −37% (Opus). Cost barely moves in a
 single turn: each run starts cold, and for Claude 55-73% of the cost is the first cache write.
@@ -225,11 +230,17 @@ single turn: each run starts cold, and for Claude 55-73% of the cost is the firs
 |---|---:|---:|---:|---:|
 | 3 rules | **−20%** [−24%, −15%] | <0.001 | **−10%** [−15%, −4%] | 0.016 |
 | 7 rules | −8% [−13%, −2%] | 0.050 | −8% [−12%, −3%] | 0.057 |
+| 4 rules | −14% [−19%, −9%] | 0.004 | −3% [−8%, +2%] | 0.43 |
 | 3 rules vs 7 rules | **−13%** | 0.003 | −2% | 0.61 |
+| 4 rules vs 3 rules | +7% | 0.089 | +8% [+1%, +14%] | 0.097 |
 
 Per agent, cost with 3 / 7 rules: Opus −29% / −20%, Sol −17% / +13%, Grok −4% / −30%, Composer −5% /
 +1%, Terra −1% / −2%, Sonnet +2% / −1%. With three sessions per arm no single agent reaches p < 0.05
 (the smallest possible p is 0.1), so only the pooled effect is a finding.
+
+**Opus up close.** A session fell from 246k to 175k cost units with 3 rules: 42% of the saving was
+cache read, 28% cache write, 30% output. Shorter answers keep the context smaller, so every later
+call re-reads and re-writes less: input tokens per session fell 26% (1.20M → 0.89M).
 
 **Do the cache rules pay for themselves?** The benchmark can't fully test them (no screenshots, no
 subagents), so we looked back at series 4. Counting what each kind of tool result cost while it
@@ -243,10 +254,14 @@ stayed in context, before vs after the rules:
 | Subagent exploration | at most ~3.4%, even if every 5+-read run were delegated |
 
 All tool results together were ~18-20% of the bill. Only the screenshot rule saved something real;
-the extra text weakened the output rules in both benchmark series. **Decision:** ship 4 rules (the
-3 output rules plus small screenshots); batching, ranged reads and subagent exploration moved to
-[PLAYBOOK.md](PLAYBOOK.md#optional-rules-for-long-sessions) as optional. The screenshot rule never
-fires in these benchmarks, so the 3-rule arm is the measured stand-in for the 4-rule file.
+the extra text weakened the output rules in both benchmark series. v2.0.0 first shipped 4 rules
+(the output rules plus small screenshots) on the assumption that one line that never fires in the
+benchmark costs nothing. Measured, that file did worse than the 3-rule text in both series (output
++6-7%, session cost +8%, p ≈ 0.09). It also differed in more than the screenshot line: bold
+formatting, slightly different wording and a "use judgment" line, so we can't say which change cost
+it. **Decision (v2.0.1):** ship the 3-rule text verbatim; small screenshots, batching, ranged reads
+and subagent exploration are optional advice in
+[PLAYBOOK.md](PLAYBOOK.md#optional-rules-for-long-sessions).
 
 Tables: [`RESULTS_out_min-2026-12.md`](benchmarks/RESULTS_out_min-2026-12.md),
 [`RESULTS_cost_min-2026-12.md`](benchmarks/RESULTS_cost_min-2026-12.md),
@@ -271,13 +286,13 @@ Tables: [`RESULTS_out_min-2026-12.md`](benchmarks/RESULTS_out_min-2026-12.md),
   compaction window, and denying large tools a project never calls. Measure before and after each
   change.
 - **Short wins on every agent we tried (December 2026).** Three output rules cut output ~20% and
-  long-session cost 10% across six current agents; seven rules did worse on output and no better on
-  cost.
+  long-session cost 10% across six current agents. Seven rules, and even four, did worse; small
+  edits to a rules file are measurable, so ship the exact text you measured.
 
 ## What we ship
 
-Four rules: 1-3 target output (series 3 and the December re-run), 4 keeps screenshots small
-(series 4). The text lives in
+Three rules, verbatim the `policy_min/` text measured in series 3 and the December re-run. The text
+lives in
 [`CLAUDE.md`](CLAUDE.md); `scripts/sync-rules.sh` copies it to `AGENTS.md`, the Cursor rule and the
 skill, and CI fails if the copies drift. Settings and measurement are in [PLAYBOOK.md](PLAYBOOK.md).
 
