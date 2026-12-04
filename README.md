@@ -60,8 +60,17 @@ python3 -I tools/measure.py rework --since 2026-11-10 --until 2026-11-24   # doe
 /plugin marketplace add gatalifeltd/economizer-skills
 /plugin install token-economy@economizer-skills
 ```
-The plugin ships the rules as a skill, which loads when the model decides it is relevant. For rules
-that apply in every session, drop [`CLAUDE.md`](CLAUDE.md) into your repo root or `~/.claude/CLAUDE.md`:
+The plugin adds:
+- **the rules in every session and subagent** (a `SessionStart` / `SubagentStart` hook; skipped when your
+  `CLAUDE.md` or `AGENTS.md` already holds them, so they are never sent twice);
+- **read notes** (a `PreToolUse` hook that never blocks): when a read repeats the same file and range
+  unchanged, or reads a file over 400 lines whole, a one-line note tells the model so — the rule-5
+  behavior a rules file alone only partly changed;
+- **`/token-audit`**, a skill that runs [`tools/measure.py`](tools/measure.py) on your transcripts, ranks the
+  [PLAYBOOK](PLAYBOOK.md) levers by your own numbers, applies only what you approve, and re-measures.
+
+The hooks need `python3`. Without the plugin, drop [`CLAUDE.md`](CLAUDE.md) into your repo root or
+`~/.claude/CLAUDE.md`:
 ```bash
 curl -O https://raw.githubusercontent.com/gatalifeltd/economizer-skills/main/CLAUDE.md
 ```
@@ -110,7 +119,7 @@ The full 12-rule reference lives in [FINDINGS.md](FINDINGS.md).
 ## Contributing
 
 Edit the rules only in [`CLAUDE.md`](CLAUDE.md), then run `bash scripts/sync-rules.sh`; CI fails if
-`AGENTS.md`, the Cursor rule or the skill drift from it.
+`AGENTS.md`, the Cursor rule or the skill drift from it. Hook changes: `python3 -I tests/test_hooks.py`.
 
 ## From the makers
 

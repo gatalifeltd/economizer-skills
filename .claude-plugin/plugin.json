@@ -1,11 +1,21 @@
 {
   "name": "token-economy",
-  "description": "Token economy for coding agents: 3 output rules (cut model output 10-25% on Claude/Cursor) + 4 cache rules (batch calls, ranged reads, small screenshots, subagent exploration)",
-  "version": "1.1.0",
+  "description": "Token economy for coding agents: 7 rules (output + cache) loaded into every session, read nudges, and a token-audit skill that measures where your Claude Code tokens go",
+  "version": "1.2.0",
   "author": {
     "name": "gatalife"
   },
   "license": "MIT",
-  "keywords": ["token-economy", "cost", "output", "context-management", "best-practices", "prompt-cache"],
-  "skills": ["./skills/token-economy"]
+  "keywords": [
+    "token-economy",
+    "cost",
+    "output",
+    "context-management",
+    "best-practices",
+    "prompt-cache"
+  ],
+  "skills": [
+    "./skills/token-economy",
+    "./skills/token-audit"
+  ]
 }

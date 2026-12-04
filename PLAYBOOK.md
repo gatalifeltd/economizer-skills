@@ -19,7 +19,8 @@ python3 -I tools/measure.py audit --since 2026-11-10 --until 2026-11-24
 It prints the bill split, context per call (mean / median / p90), the share of cost in calls above
 400k and 550k, compactions, cost by project, rule-relevant behavior (batched calls, ranged reads,
 screenshots, subagents), the largest tool schemas with their call counts, and MCP servers by calls.
-Run it again two weeks after each change, over a window of the same length.
+Run it again two weeks after each change, over a window of the same length. With the plugin installed,
+`/token-audit` runs these steps and ranks the levers below by your own numbers.
 
 ## 1. Auto-compact window — the largest lever (−10% to −16%)
 
