@@ -30,7 +30,20 @@ half of them restated context.
 
 **After:** "`src/billing/ledger.py:142` adds the fee twice; drop the second `+ fee`."
 
-## Rule 4 — Batch independent calls
+## Rule 4 — One small screenshot per check
+
+A full-size screenshot is ~1.6k tokens, re-read on every later call.
+
+**Before:** a full screenshot after every click while checking a form.
+
+**After:** one scaled screenshot to find the area, then a zoom on the field you are checking. Full
+size only for evidence a human will review.
+
+## Optional — not in the rules file
+
+These were rules 4, 5 and 7 until December 2026. Measured on two months of real sessions they touch only a few percent of the bill, and a longer rules file weakened rules 1-3 in the benchmark, so they moved to [PLAYBOOK.md](PLAYBOOK.md#optional-rules-for-long-sessions).
+
+### Batch independent calls
 
 Each API call re-reads the whole context. Three calls in a row at 250k context cost three reads;
 three tool calls in one message cost one.
@@ -40,7 +53,7 @@ three tool calls in one message cost one.
 **After:** one message with Read `a.ts`, Read `b.ts` and `git status`. Split only when a call needs
 the previous one's result (e.g. you can't know which file to open until a grep returns).
 
-## Rule 5 — Read by range
+### Read by range
 
 **Before:** Read a 1,500-line file to change one function; read it again ten calls later.
 
@@ -50,16 +63,7 @@ grep -n "def charge" src/billing/charge.py     # → 212
 ```
 then Read with offset 200, limit 60. Don't re-read a file you haven't changed since.
 
-## Rule 6 — One small screenshot per check
-
-A full-size screenshot is ~1.6k tokens, re-read on every later call.
-
-**Before:** a full screenshot after every click while checking a form.
-
-**After:** one scaled screenshot to find the area, then a zoom on the field you are checking. Full
-size only for evidence a human will review.
-
-## Rule 7 — Exploration in a subagent
+### Exploration in a subagent
 
 **Before:** grep, open 8 files, follow imports, open 6 more — all of it now rides in the main
 context for the rest of the session.

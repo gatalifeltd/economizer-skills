@@ -90,17 +90,36 @@ a real lever, but it trades quality; we did not change it, so it is not measured
 
 ## What a rules file does and does not move
 
-Measured before/after (same user, two weeks each, rules present in 99.8% of main calls):
+Measured before/after (same user, Oct 12-28 vs Nov 10 - Dec 4, rules present in 99.8% of main calls).
+"Share of bill" is what those tool results cost while they stayed in context (one cache write, then a
+cache read on every later call until compaction):
 
-| Rule | Metric | Before | After |
-|---|---|---:|---:|
-| 5 Read by range | Read with offset/limit | 11.6% | 30.2% |
-| 6 Small screenshots | screenshots per 100 calls | 1.41 | 0.15 |
-| 4 Batch calls (old wording) | messages with 2+ tool calls | 10.3% | 11.0% |
-| 7 Subagent exploration (old wording) | Agent calls per 100 calls | 2.62 | 2.72 |
+| Rule (Nov 2026 numbering) | Behavior before → after | Share of the main-session bill before → after |
+|---|---|---|
+| Small screenshots (now rule 4) | 1.41 → 0.15 screenshots per 100 calls | images 3.1% → 0.7% |
+| Read by range | 11.6% → 30.2% of Reads ranged | Read results 3.8% → 4.6% (a Read grew from ~1.9k to ~3.8k tokens) |
+| Batch calls | 10.3% → 11.0% messages with 2+ calls | at most ~1.5% if every independent pair were batched |
+| Subagent exploration | 2.62 → 2.72 Agent calls per 100 | at most ~3.4% if every 5+-read run were delegated |
 
-Rules tied to a concrete action (read, screenshot) changed behavior; abstract ones did not. Rules 4
-and 7 were rewritten with explicit triggers on 2026-12-04 and are being re-measured.
+All tool results together were ~18-20% of the main-session bill; the rest is conversation, the fixed
+prefix and output. Only the screenshot rule saved measurably, so it stays in the rules file. The
+other three moved here: in the benchmark the 7-rule file cut output by 8% vs 20% for the 3 output
+rules alone (FINDINGS, series 2), so extra rules cost more than they save.
+
+## Optional rules for long sessions
+
+Add these to your own `CLAUDE.md` if your sessions read a lot of code and you want to try them;
+re-measure with `measure.py audit` two weeks later. For Claude Code, the plugin's read hook already
+notes repeated and whole-file reads without adding text to every request.
+
+- **Batch independent calls into one message** — before each tool call, add every other read, search
+  or check you already know you need and that does not depend on its result; send a call alone only
+  when the next one needs its result.
+- **Read by range, not whole files** — `grep -n` first, then only the needed lines; a whole file only
+  when the task needs all of it; don't re-read an unchanged file.
+- **Send exploration to a subagent** — when you don't know where the code is, or the answer means
+  opening 5+ files, launch a search subagent and keep only its conclusion; open the cited lines before
+  acting on it.
 
 Check that your rules are actually in context: CLAUDE.md is read once when a session starts, so a
 session resumed from before an edit runs on the old text. `measure.py audit --marker "<a phrase from

@@ -33,8 +33,8 @@ and the lever catalog is `<skill-dir>/../../PLAYBOOK.md`.
    | a large tool schema with few or no calls | deny the tool in the project (2) | next audit's schema list |
    | many skills listed, plugins unused | disable the plugins (3) | skill listing size |
    | an MCP server with ~0 calls | turn it off (4) | MCP calls per server |
-   | Read with offset/limit low, whole-file cat high | rule 5 in CLAUDE.md | behavior line |
-   | screenshots per 100 calls high | rule 6 | behavior line |
+   | Read with offset/limit low, whole-file cat high | read by range (PLAYBOOK, optional rules); the plugin's read hook notes it too | behavior line |
+   | screenshots per 100 calls high | rule 4 in CLAUDE.md | behavior line |
    | marker share below ~95% | rules not in context: restart old sessions | `--marker` |
 
 3. **Report** one table: lever, evidence (the number), expected effect, risk, the exact change

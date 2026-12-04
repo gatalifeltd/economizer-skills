@@ -1,18 +1,24 @@
 # Benchmark
 
 Does dropping a token-economy policy into a project cut tokens? This harness A/B tests it
-headless across four agent arms. It covers series 1-3 of [FINDINGS.md](../FINDINGS.md); series 4
-(real usage) is measured with [`tools/measure.py`](../tools/measure.py) instead.
+headless across six agents (Codex, Cursor and Claude Code, two models each). It covers series 1-3 and
+the December 2026 re-run of [FINDINGS.md](../FINDINGS.md); series 4 (real usage) is measured with
+[`tools/measure.py`](../tools/measure.py) instead.
 
 ## Scripts
 
 | Script | Series | Arms | Policy under test |
 |--------|--------|------|-------------------|
 | `run.sh` + `analyze.py` | 1 — simple A/B, 4 atomic tasks | with / without | `$POLICY` (default `policy_full/`, the 12-rule file) |
-| `run_heavy.sh` + `analyze_heavy.py` | 2 — one 3-turn session over a ~120k-token codebase | with / without | `$POLICY` (default `policy_full/`) |
-| `run_min.sh` + `analyze_min.py` | 3 — 4 output-heavy tasks (the published headline) | without / min / shipped | `policy_min/` (the 3 output rules) and the repo root (the rules shipped today) |
+| `run_heavy.sh` + `analyze_cost.py` | 2 — one 6-turn session over a ~120k-token codebase | without / min / shipped | `policy_min/` and the repo root |
+| `run_min.sh` + `analyze_min.py`, `analyze_cost.py` | 3 — 4 output-heavy tasks | without / min / shipped | `policy_min/` (the 3 output rules) and the repo root |
 
-Set `POLICY=..` (the repo root) to test the rules this repo ships today instead of the 12-rule file.
+"shipped" copies the repo root's rules. In the December 2026 run that was the 7-rule file; since then
+the root holds 4 rules (the 3 output rules plus small screenshots). `analyze_cost.py` prints
+price-weighted cost (or output with `METRIC=out`) with a permutation-test p value and a bootstrap
+interval, pooled over agents and per agent. Codex `exec resume` reports usage for the whole thread
+so far, so a Codex session's total is its last turn; Claude and Cursor turns are summed. Set
+`POLICY=..` in `run.sh` to test the root rules instead of the 12-rule file.
 
 `run_min.sh` (December 2026 layout, `TAG=min-2026-12`; `TAG=min` reads the June run):
 
@@ -35,7 +41,10 @@ read only project rules in a probe. Re-check this before trusting a new run on a
 
 ```bash
 cursor-agent login                                   # one-time; codex and claude already logged in
-bash run_min.sh && python3 analyze_min.py            # series 3 → RESULTS_min-2026-12.md + charts
+REPS=2 bash run_min.sh && TAG=min-2026-12 python3 analyze_min.py   # series 3 → RESULTS_min-2026-12.md + charts
+TAG=min-2026-12 python3 -I analyze_cost.py           # cost with p values; METRIC=out for output
+REPS=2 bash run_heavy.sh && TAG=heavy-2026-12 python3 -I analyze_cost.py   # series 2
+REPS=3 AGENTS="opus sol" bash run_heavy.sh           # add a third rep only where still unclear
 REPS=1 AGENTS=sonnet TASKS=explain-ledger bash run_min.sh  # quick smoke test
 bash run.sh && python3 analyze.py                    # series 1 → RESULTS.md + chart.svg
 ```
@@ -55,7 +64,7 @@ Each task dir has a `prompt.txt`, input fixtures and, in `tasks/`, an optional `
 - `tasks/grep-answer` — locate a definition across files (attach only what's needed)
 - `tasks_output/*` — explain a module, review a file, describe an architecture, summarize a doc
   (open-ended output, series 3)
-- `tasks_heavy/` — generated ~120k-token codebase and a 3-turn session script (series 2)
+- `tasks_heavy/` — generated ~120k-token codebase and a session script; `TURNS` picks how many turns (series 2)
 
 ## Honesty / limitations
 
@@ -63,7 +72,8 @@ Each task dir has a `prompt.txt`, input fixtures and, in `tasks/`, an optional `
   session per task, model routing, compaction window, caching) are not measured here; see series 4.
 - **Small N + non-determinism.** Agents are stochastic; with small rep counts, differences inside
   the noise band are not meaningful.
-- **Model/version drift.** Numbers are tied to the model and CLI versions on the run date (June 2026).
+- **Model/version drift.** Numbers are tied to the model and CLI versions on the run date (June and
+  December 2026).
   They will move; re-run before relying on them.
 - **Provider accounting differs.** Token and cost definitions are not identical across Claude / Codex
   / Cursor. Compare each agent to *itself* across arms.

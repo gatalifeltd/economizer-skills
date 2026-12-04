@@ -2,38 +2,37 @@
 
 **Make your coding agent cheaper — without making it dumber.**
 
-Seven drop-in rules for Claude, Cursor, and Codex, a playbook of settings, and a script that shows
-where your tokens actually go. Not vibes — [we measured it](FINDINGS.md): ~190 headless A/B runs
-across **Claude Opus 4.8, Sonnet 4.6, Cursor/Composer 2.5, and Codex (gpt-5.5)**, plus two months
-of our own daily Claude Code usage.
+Four drop-in rules for Claude, Cursor, and Codex, a playbook of settings, and a script that shows
+where your tokens actually go. Not vibes — [we measured it](FINDINGS.md): in December 2026, ~240
+headless A/B runs and sessions across **six current agents** (Codex terra and sol, Cursor Composer
+2.5 and Grok 4.7, Claude Opus 5.5 and Sonnet 5.5), plus two months of our own daily Claude Code usage.
 
-> **Where the bill goes depends on the session.** In short tasks output is ~40–45% of Claude's cost
-> (output tokens cost ~5× input; input is mostly cheap cache reads). In long interactive sessions every
-> call re-reads the whole context, and cache becomes the bill: **cache read ~52%, cache write ~32%,
-> output ~16%** in our usage. So the rules attack both: 1-3 cut output, 4-7 cut what goes into context.
+> **In a 6-turn coding session the rules cut price-weighted cost by 10% and output by 20%**, pooled
+> over all six agents (p = 0.016 and p < 0.001). A longer 7-rule file did worse on output and no better
+> on cost — so we ship four.
 
-![output tokens saved by the output rules](benchmarks/chart_min_output.svg)
+![output tokens by policy arm](benchmarks/chart_min-2026-12_output.svg)
 
-_Output tokens by policy arm — green % is what the 3 output rules save vs no policy (series 3).
-Total token count is dominated by cheap cached input and barely moves — see
-[FINDINGS.md](FINDINGS.md) for why output, not the total, is the number that matters there._
+_Output tokens on four output-heavy tasks (series 3, December 2026). "7 rules" is the file we shipped
+until December; the extra rules diluted the three that work. Details in [FINDINGS.md](FINDINGS.md)._
 
 ## The rules
 
 | # | Rule | Evidence |
 |---|---|---|
-| 1 | **Trim tool outputs to the few fields that matter** — never echo full logs or files back. | output −9% to −25% (rules 1-3 together, series 3) |
+| 1 | **Trim tool outputs to the few fields that matter** — never echo full logs or files back. | rules 1-3 together: output −19% on single tasks, −20% and cost −10% in 6-turn sessions (six agents) |
 | 2 | **Answer terse and structured, with hard caps** — ≤ N items, one sentence each, diff-only. | (same) |
 | 3 | **Don't restate context or quote large blocks back** — reference by path/line, don't reproduce. | (same) |
-| 4 | **Batch independent calls into one message** — before each tool call, add every other read, search or check you already know you need and that does not depend on its result; send a call alone only when the next one needs its result. | old wording: no change (10.3% → 11.0% multi-call messages); rewritten 2026-12-04, re-measuring |
-| 5 | **Read by range, not whole files** — `grep -n` first, then only the needed lines; don't re-read an unchanged file. | ranged reads ×2.6 (11.6% → 30.2%) |
-| 6 | **One small screenshot per check** — scaled or zoomed for your own checks. | screenshots −90%; images 3.0% → 0.7% of cache read |
-| 7 | **Send exploration to a subagent** — when you don't know where the code is, or the answer means opening 5+ files, launch a search subagent and keep only its conclusion. | old wording: no change; rewritten 2026-12-04, re-measuring |
+| 4 | **One small screenshot per check** — scaled or zoomed for your own checks; full size only for QA evidence a human reviews. | real usage: screenshots −90%, images 3.1% → 0.7% of the bill |
 
-Full text: [`CLAUDE.md`](CLAUDE.md). Rules 4-7 come from series 4 in [FINDINGS.md](FINDINGS.md):
-rules that name a concrete action changed behavior, abstract ones did not.
+Full text: [`CLAUDE.md`](CLAUDE.md); before/after examples: [EXAMPLES.md](EXAMPLES.md).
 
 > For trivial one-liners, use judgment — brevity shouldn't cost correctness.
+
+**Why not more rules?** We tried seven. Batching calls, reading by range and sending exploration to a
+subagent touch at most a few percent of a real bill, and the longer file weakened rules 1-3 (output
+−8% instead of −20%). They live on as optional advice in the
+[PLAYBOOK](PLAYBOOK.md#optional-rules-for-long-sessions).
 
 ## Beyond the rules: settings move more
 
@@ -64,8 +63,8 @@ The plugin adds:
 - **the rules in every session and subagent** (a `SessionStart` / `SubagentStart` hook; skipped when your
   `CLAUDE.md` or `AGENTS.md` already holds them, so they are never sent twice);
 - **read notes** (a `PreToolUse` hook that never blocks): when a read repeats the same file and range
-  unchanged, or reads a file over 400 lines whole, a one-line note tells the model so — the rule-5
-  behavior a rules file alone only partly changed;
+  unchanged, or reads a file over 400 lines whole, a one-line note tells the model so — read-by-range
+  nudges without adding text to every request;
 - **`/token-audit`**, a skill that runs [`tools/measure.py`](tools/measure.py) on your transcripts, ranks the
   [PLAYBOOK](PLAYBOOK.md) levers by your own numbers, applies only what you approve, and re-measures.
 
@@ -90,17 +89,23 @@ curl -O https://raw.githubusercontent.com/gatalifeltd/economizer-skills/main/AGE
 
 ## Does it actually work?
 
-Read the full story — hypothesis → 4 experiment series → numbers → conclusions — in
-**[FINDINGS.md](FINDINGS.md)**. Output reduction with the 3 output rules (vs no policy, series 3):
+Read the full story — hypothesis → experiment series → numbers → conclusions — in
+**[FINDINGS.md](FINDINGS.md)**. With the 3 output rules vs no rules (December 2026, 3 runs per cell):
 
-| Agent | output Δ |
-|-------|---------:|
-| Cursor / Composer 2.5 | **−24.6%** |
-| Claude Opus 4.8 | **−21.7%** |
-| Claude Sonnet 4.6 | **−8.8%** |
-| Codex gpt-5.5 | −3.7% |
+| Agent | Output, 4 tasks | Output, 6-turn session | Cost, 6-turn session |
+|-------|---------:|---------:|---------:|
+| Claude Opus 5.5 | **−37%** | **−34%** | **−29%** |
+| Claude Sonnet 5.5 | −11% | −16% | +2% |
+| Codex gpt-6.1-terra | **−26%** | **−29%** | −1% |
+| Codex gpt-6.2-sol | **−22%** | **−21%** | **−17%** |
+| Cursor Composer 2.5 | −3% | −10% | −5% |
+| Cursor Grok 4.7 | **−20%** | −4% | −4% |
+| **All six (pooled)** | **−19%** | **−20%** | **−10%** |
 
-Reproduce it yourself: [`benchmarks/`](benchmarks/) (`bash run_min.sh && python3 analyze_min.py`).
+Per agent the samples are small; the pooled row is the finding (p < 0.001, < 0.001, 0.016). Cost
+weights tokens by list-price ratios (output 5×, cache read 0.1× uncached input).
+
+Reproduce it yourself: [`benchmarks/`](benchmarks/).
 
 ## The longer story: 12 rules, and why only some ship
 

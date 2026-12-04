@@ -1,7 +1,7 @@
 {
   "name": "token-economy",
-  "description": "Token economy for coding agents: 7 rules (output + cache) loaded into every session, read nudges, and a token-audit skill that measures where your Claude Code tokens go",
-  "version": "1.2.0",
+  "description": "4 token-economy rules for Claude, Cursor and Codex: trim tool outputs, answer terse, don't reproduce blocks, small screenshots. Cut cost ~10% in long sessions and output ~20% across 6 agents. Plus hooks that keep the rules in every session and a token-audit skill.",
+  "version": "2.0.0",
   "author": {
     "name": "gatalife"
   },
