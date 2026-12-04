@@ -7,8 +7,8 @@
     {
       "name": "token-economy",
       "source": "./",
-      "description": "Trim tool outputs, answer terse with hard caps, don't reproduce large blocks. Cuts model output 10-25% on Claude/Cursor (see FINDINGS.md).",
-      "version": "1.0.0",
+      "description": "7 rules: trim tool outputs, answer terse, don't reproduce blocks (cuts output 10-25% on Claude/Cursor), plus 4 cache rules for long sessions. See FINDINGS.md.",
+      "version": "1.1.0",
       "author": { "name": "gatalife" }
     }
   ]

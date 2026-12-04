@@ -1,72 +1,69 @@
 # EXAMPLES
 
-Before/after pairs showing each rule in practice. The "after" column is what the rules ask
-for — and what cuts tokens.
+Before/after pairs for each rule in [`CLAUDE.md`](CLAUDE.md). The "after" is what the rule asks for.
 
-## Rule 4 — Trim tool outputs
+## Rule 1 — Trim tool outputs
 
-A 2,000-line log and the 5 lines you need cost very different amounts.
+A 2,000-line log and the 5 lines you need cost very different amounts, and in a long session
+whatever enters the context is re-read on every later call.
 
-**Before** — full dump into context:
+**Before:**
 ```
-cat server.log        # 2,000 lines streamed back, reasoned over in full
+cat server.log        # 2,000 lines into context, re-read on every call until compaction
 ```
-
-**After** — extract first, reason over the result:
+**After:**
 ```
 grep -E "ERROR|FATAL" server.log | tail -5
 ```
-> Pull the failing lines; never paste the whole file back.
+Same for test runs: a quiet reporter or `| tail -30`, not the full output.
 
-## Rule 6 / 11 — Deterministic code over model calls
+## Rule 2 — Terse, structured, capped answers
 
-**Before** — ask the model to reshape JSON token-by-token:
-> "Here's a 500-line API response, please extract every user's id and email and give me a list."
+**Before:** "Explain everything you found about the performance issue." → three paragraphs,
+half of them restated context.
 
-**After** — let `jq` do it for free and deterministically:
-```
-jq -r '.users[] | "\(.id)\t\(.email)"' response.json
-```
-> The transform is mechanical. A one-liner is cheaper, exact, and reproducible.
+**After:** "Cause (1 sentence), file:line, fix (≤2 sentences)." → bounded, no padding.
 
-## Rule 1 — Compact active state
+## Rule 3 — Reference, don't reproduce
 
-**Before** — re-explaining the whole task each turn, re-reading files to "remember":
-> "So, recapping everything we've done: first we looked at the auth module, then we
-> discussed three options for token refresh, and you suggested... let me re-read auth.ts
-> to check where we were..."
+**Before:** pasting a 60-line function back to the user to explain a one-line bug.
 
-**After** — a state block you update in place:
-```
-GOAL:        add silent token refresh to auth.ts
-CONSTRAINTS: no new deps; keep existing AuthContext API
-DECISIONS:   use refresh-on-401 interceptor (option B)
-OPEN:        where to store the refresh token?
-NEXT:        write the interceptor + a failing test
-```
+**After:** "`src/billing/ledger.py:142` adds the fee twice; drop the second `+ fee`."
 
-## Rule 9 — Structured outputs with hard limits
+## Rule 4 — Batch independent calls
 
-**Before:**
-> "Explain everything you found about the performance issue."
-> → three paragraphs, much of it restated context.
+Each API call re-reads the whole context. Three calls in a row at 250k context cost three reads;
+three tool calls in one message cost one.
+
+**Before:** read `a.ts` → wait → read `b.ts` → wait → run `git status` → wait.
+
+**After:** one message with Read `a.ts`, Read `b.ts` and `git status`. Split only when a call needs
+the previous one's result (e.g. you can't know which file to open until a grep returns).
+
+## Rule 5 — Read by range
+
+**Before:** Read a 1,500-line file to change one function; read it again ten calls later.
 
 **After:**
-> "Return JSON: `{cause: string (≤1 sentence), file: string, fix: string (≤2 sentences)}`."
-> → bounded, parseable, no padding.
+```
+grep -n "def charge" src/billing/charge.py     # → 212
+```
+then Read with offset 200, limit 60. Don't re-read a file you haven't changed since.
 
-## Rule 3 — Start a new session per task
+## Rule 6 — One small screenshot per check
 
-**Before** — one 300-message thread covering a bugfix, a refactor, and a docs update; every
-new question re-reads the entire history.
+A full-size screenshot is ~1.6k tokens, re-read on every later call.
 
-**After** — three sessions, each seeded with only the compact state it needs. The docs
-session never pays for the bugfix transcript.
+**Before:** a full screenshot after every click while checking a form.
 
-## Rule 8 — Route simple steps to smaller models
+**After:** one scaled screenshot to find the area, then a zoom on the field you are checking. Full
+size only for evidence a human will review.
 
-**Before** — the flagship model classifies "is this a bug report or a feature request?"
-for every issue.
+## Rule 7 — Exploration in a subagent
 
-**After** — a cheap/fast model handles the classification; the flagship is reserved for
-actually fixing the bug. Same result, a fraction of the cost.
+**Before:** grep, open 8 files, follow imports, open 6 more — all of it now rides in the main
+context for the rest of the session.
+
+**After:** "Find where retries for failed payments are scheduled; return file:line and a two-line
+summary" to a search subagent. The main session gets the conclusion, then opens only the cited lines
+before editing.
