@@ -10,29 +10,33 @@ headless across four agent arms. It covers series 1-3 of [FINDINGS.md](../FINDIN
 |--------|--------|------|-------------------|
 | `run.sh` + `analyze.py` | 1 — simple A/B, 4 atomic tasks | with / without | `$POLICY` (default `policy_full/`, the 12-rule file) |
 | `run_heavy.sh` + `analyze_heavy.py` | 2 — one 3-turn session over a ~120k-token codebase | with / without | `$POLICY` (default `policy_full/`) |
-| `run_min.sh` + `analyze_min.py` | 3 — 4 output-heavy tasks (the published headline) | without / full / min | `policy_full/` and `policy_min/` (the 3 output rules) |
+| `run_min.sh` + `analyze_min.py` | 3 — 4 output-heavy tasks (the published headline) | without / min / shipped | `policy_min/` (the 3 output rules) and the repo root (the rules shipped today) |
 
 Set `POLICY=..` (the repo root) to test the rules this repo ships today instead of the 12-rule file.
 
-| Agent arm | Invocation (headless) | Token source |
-|-----------|-----------------------|--------------|
-| codex  | `codex exec --json -m gpt-5.5` | `turn.completed.usage` |
-| cursor | `cursor-agent -p --output-format json --model composer-2.5` | `usage` in result JSON |
-| opus / sonnet in `run_min.sh`, `run_heavy.sh` | `cursor-agent … --model claude-opus-4-8-high` / `claude-4.6-sonnet-medium` | `usage` in result JSON |
-| opus / sonnet in `run.sh` | `claude -p --output-format json --model opus` / `sonnet` | `usage` in result JSON |
+`run_min.sh` (December 2026 layout, `TAG=min-2026-12`; `TAG=min` reads the June run):
 
-> The published Claude numbers (series 3) ran **through Cursor's backend** (Cursor's system prompt and
-> harness), because the standalone `claude` CLI was blocked from subscription use by org policy at the
-> time. They measure the *model*, comparable across arms, but their absolute input baseline reflects
-> Cursor's harness, not Claude Code's. Models above are the ones pinned in June 2026; override them
-> with `CODEX_MODEL`, `CURSOR_MODEL`, `OPUS_MODEL`, `SONNET_MODEL`.
+| Agent | Invocation (headless) | Token source |
+|-------|-----------------------|--------------|
+| terra / sol | `codex exec --json -m gpt-6.1-terra` / `gpt-6.2-sol`, isolated `CODEX_HOME` | `turn.completed.usage` |
+| composer / grok | `cursor-agent -p --output-format json --model composer-2.5` / `grok-4.7-medium` | `usage` in result JSON |
+| opus / sonnet | `claude -p --output-format json --model claude-opus-5-5` / `claude-sonnet-5-5 --setting-sources project,local` | `usage` in result JSON |
+
+**Isolation.** The agents' own global rule files would otherwise leak into every arm, including "without":
+Claude runs with `--setting-sources project,local` (no `~/.claude/CLAUDE.md`, user plugins or hooks) and
+Codex with a temporary `CODEX_HOME` holding only auth (no `~/.codex/AGENTS.md`, memories or hooks). Cursor
+read only project rules in a probe. Re-check this before trusting a new run on another machine.
+
+> The June 2026 Claude numbers ran **through Cursor's backend** (`claude-opus-4-8-high`,
+> `claude-4.6-sonnet-medium`), because the standalone `claude` CLI was blocked from subscription use at
+> the time. The December run measures Claude through Claude Code itself.
 
 ## Run it
 
 ```bash
 cursor-agent login                                   # one-time; codex and claude already logged in
-bash run_min.sh && python3 analyze_min.py            # series 3 → RESULTS_min.md + charts
-REPS=1 AGENTS=codex TASKS=explain-ledger bash run_min.sh   # quick smoke test
+bash run_min.sh && python3 analyze_min.py            # series 3 → RESULTS_min-2026-12.md + charts
+REPS=1 AGENTS=sonnet TASKS=explain-ledger bash run_min.sh  # quick smoke test
 bash run.sh && python3 analyze.py                    # series 1 → RESULTS.md + chart.svg
 ```
 
