@@ -87,7 +87,7 @@ def main():
     lines += ["", "## All agents together (log scale, inside agent and task)", "",
               "| Comparison | Effect | 95% interval | p |", "|---|---:|---|---:|"]
     pairs = [("without", c) for c in conds if c != "without"] + \
-            ([("shipped", "min")] if {"shipped", "min"} <= set(conds) else [])
+            [(a, b) for a, b in [("shipped", "min"), ("min", "four"), ("shipped", "four")] if {a, b} <= set(conds)]
     for a, b in pairs:
         e, ci, p = test(cells, a, b)
         lines.append(f"| {b} vs {a} | {e} | {ci} | {p:.3f} |")

@@ -10,11 +10,12 @@ the December 2026 re-run of [FINDINGS.md](../FINDINGS.md); series 4 (real usage)
 | Script | Series | Arms | Policy under test |
 |--------|--------|------|-------------------|
 | `run.sh` + `analyze.py` | 1 — simple A/B, 4 atomic tasks | with / without | `$POLICY` (default `policy_full/`, the 12-rule file) |
-| `run_heavy.sh` + `analyze_cost.py` | 2 — one 6-turn session over a ~120k-token codebase | without / min / shipped | `policy_min/` and the repo root |
-| `run_min.sh` + `analyze_min.py`, `analyze_cost.py` | 3 — 4 output-heavy tasks | without / min / shipped | `policy_min/` (the 3 output rules) and the repo root |
+| `run_heavy.sh` + `analyze_cost.py` | 2 — one 6-turn session over a ~120k-token codebase | without / min (+ four, shipped, root) | `policy_min/`, `policy_4/`, `policy_7/` |
+| `run_min.sh` + `analyze_min.py`, `analyze_cost.py` | 3 — 4 output-heavy tasks | without / min (+ four, shipped, root) | `policy_min/` (the 3 output rules), `policy_4/`, `policy_7/` |
 
-"shipped" copies the repo root's rules. In the December 2026 run that was the 7-rule file; since then
-the root holds 4 rules (the 3 output rules plus small screenshots). `analyze_cost.py` prints
+Arms: "min" is `policy_min/`, the 3-rule text the repo root ships verbatim since v2.0.1; "shipped" is
+`policy_7/`, the 7-rule file shipped until v2.0.0; "four" is `policy_4/`, the 4-rule file of v2.0.0;
+"root" copies whatever the repo root holds now. `analyze_cost.py` prints
 price-weighted cost (or output with `METRIC=out`) with a permutation-test p value and a bootstrap
 interval, pooled over agents and per agent. Codex `exec resume` reports usage for the whole thread
 so far, so a Codex session's total is its last turn; Claude and Cursor turns are summed. Set

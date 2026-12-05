@@ -2,7 +2,9 @@
 # Single-turn benchmark on output-heavy tasks, one arm per policy:
 #   without  — no policy file
 #   min      — the 3 output rules (benchmarks/policy_min/)
-#   shipped  — the rules this repo ships today (repo-root CLAUDE.md / AGENTS.md / Cursor rule)
+#   four     — the 4-rule file of v2.0.0 (benchmarks/policy_4/)
+#   root     — whatever the repo root ships now (the 3-rule text since v2.0.1)
+#   shipped  — the 7-rule file shipped until v2.0.0 (benchmarks/policy_7/)
 #   full     — the old 12-rule policy (benchmarks/policy_full/); June 2026 only, off by default
 #
 # Isolation: the agents' own global rule files must not leak into any arm.
@@ -28,7 +30,7 @@ CODEX_EFFORT="${CODEX_EFFORT:-medium}"
 REPS="${REPS:-3}"
 AGENTS="${AGENTS:-terra sol composer grok opus sonnet}"
 TASKS="${TASKS:-explain-ledger review-retry describe-arch summarize-doc}"
-CONDITIONS="${CONDITIONS:-without min shipped}"
+CONDITIONS="${CONDITIONS:-without min}"
 TAG="${TAG:-min-2026-12}"
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -59,7 +61,9 @@ inject() {  # $1=condition $2=workdir
   case "$1" in
     full)    src="$HERE/policy_full" ;;
     min)     src="$HERE/policy_min" ;;
-    shipped) src="$ROOT" ;;
+    shipped) src="$HERE/policy_7" ;;   # the 7-rule file shipped until v2.0.0
+    four)    src="$HERE/policy_4" ;;   # the 4-rule file of v2.0.0
+    root)    src="$ROOT" ;;              # whatever the repo root ships now (the 3-rule text since v2.0.1)
     *)       return 0 ;;
   esac
   cp "$src/CLAUDE.md" "$src/AGENTS.md" "$2/"
